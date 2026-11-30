@@ -56,6 +56,7 @@ import {
 } from "@/lib/floating/solutionItems";
 import { Button } from "@/components/ui/button";
 import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView";
+import { refreshHighlightDiagrams } from "@/lib/floating/diagramSource";
 
 interface TokenRef { line: number; tok: number }
 interface Highlight {
@@ -507,8 +508,12 @@ const FloatingPreparationPage = () => {
       setQuestionLabel(firstLine);
       const solution = handoff?.solutionText ?? solBlock?.content_ascii ?? "";
       setLines(solution.split("\n").map((line) => normaliseExponentSyntax(line.trimEnd())).filter((line) => line.trim()));
-      setObjects(handoff?.solutionObjects ?? readSolutionObjects(solBlock?.content_json));
-      const prior = ss?.floating_highlights;
+      const sourceObjects = handoff?.solutionObjects ?? readSolutionObjects(solBlock?.content_json);
+      setObjects(sourceObjects);
+      // Highlighted diagrams were saved as copies; draw them (and save them
+      // again) from the lesson note's current diagram.
+      const stored = ss?.floating_highlights;
+      const prior = Array.isArray(stored) ? refreshHighlightDiagrams(stored as any[], sourceObjects) : stored;
       seededRef.current = false;
       priorSavedRef.current = Array.isArray(prior) && prior.length > 0;
       const restored = restorePersistedHighlights(Array.isArray(prior) ? prior as unknown as Highlight[] : null);

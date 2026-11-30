@@ -49,8 +49,13 @@ export function puzzleSelection(scene: GeometryScene): string[] {
   return config.pieces.filter((id): id is string => typeof id === "string");
 }
 
+/**
+ * The puzzle is stored with the diagram. `updatedAt` lets the lesson note's
+ * Geometry properties and the floating-number page both edit the same puzzle:
+ * the newer save wins wherever the two meet.
+ */
 export function withPuzzleSelection(scene: GeometryScene, pieces: string[], order?: string[]): GeometryScene {
-  return { ...scene, meta: { ...scene.meta, diagramPuzzle: { pieces, ...(order ? { order } : {}) } } };
+  return { ...scene, meta: { ...scene.meta, diagramPuzzle: { pieces, ...(order ? { order } : {}), updatedAt: Date.now() } } };
 }
 
 export function puzzleGroups(scene: GeometryScene): string[][] {

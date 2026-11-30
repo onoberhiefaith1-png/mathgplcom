@@ -49,6 +49,8 @@ import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView"
 import TableWorkspace from "@/components/floating/TableWorkspace";
 import { DiagramPuzzleEditor } from "@/components/smartboard/DiagramPuzzle";
 import type { GeometryScene } from "@/lib/geometry/scene";
+import { refreshHighlightDiagrams } from "@/lib/floating/diagramSource";
+import { storePuzzleOnLessonNote } from "@/lib/floating/diagramSourceStore";
 import { readPuzzleScene } from "@/lib/graph/graphPuzzle";
 import { puzzleSelection } from "@/lib/geometry/diagramPuzzle";
 import {
@@ -629,7 +631,9 @@ const FloatingNumbersPage = () => {
             .select("id, section_id, floating_lines, floating_highlights, floating_scoring, notebook_sections!inner(kind, notebook_id)")
             .eq("id", subsectionId).eq("notebook_sections.notebook_id", notebookId).abortSignal(signal).maybeSingle(),
           supabase.from("notebooks").select("title, subject, subtopic").eq("id", notebookId).abortSignal(signal).maybeSingle(),
-          typeof draftProblem === "string" && typeof draftSolution === "string" ? undefined : supabase.from("notebook_blocks").select("kind, content_ascii").eq("subsection_id", subsectionId).abortSignal(signal),
+          // Always read the blocks: the Solution's objects are the lesson
+          // note's CURRENT diagrams, the single source of truth for drawing.
+          supabase.from("notebook_blocks").select("kind, content_ascii, content_json").eq("subsection_id", subsectionId).abortSignal(signal),
         ]);
         const error = ssResult.error ?? nbResult.error ?? blockResult?.error;
         if (error) throw new Error(error.message);
@@ -652,8 +656,23 @@ const FloatingNumbersPage = () => {
         solution,
       });
 
-      const highlights = (ss as any).floating_highlights as
+      const storedHighlights = (ss as any).floating_highlights as
         | { uid?: string; groupId: number; payload: string; notebookOnly?: boolean; object?: any; noteObjects?: any }[] | null;
+      // A highlighted diagram is a copy taken when it was highlighted. Refresh
+      // it from the lesson note so later edits (label positions, values) and a
+      // puzzle cut in Geometry properties show here too.
+      const sourceObjects = readSolutionObjects(blocks?.find((b) => b.kind === "solution")?.content_json);
+      const highlights = Array.isArray(storedHighlights)
+        ? refreshHighlightDiagrams(storedHighlights, sourceObjects)
+        : storedHighlights;
+      if (Array.isArray(storedHighlights) && JSON.stringify(highlights) !== JSON.stringify(storedHighlights)) {
+        // Migrate the stored copy once, only if nobody changed it meanwhile.
+        void supabase.from("notebook_subsections")
+          .update({ floating_highlights: highlights as any })
+          .eq("id", subsectionId)
+          .eq("floating_highlights", JSON.stringify(storedHighlights))
+          .then(({ error }) => { if (error) console.warn("[floating] diagram refresh not saved", error.message); });
+      }
       const persisted = (ss as any).floating_lines as FloatingLine[] | null;
 
       const savedScoring = (ss as any).floating_scoring as FloatingScoring | null;
@@ -1256,6 +1275,15 @@ const FloatingNumbersPage = () => {
         .eq("floating_highlights", JSON.stringify(current))
         .select("id").single();
       if (saveError) throw new Error("The highlights changed. Reload this page and try again.");
+      // The puzzle belongs to the diagram itself: store it on the lesson note
+      // too, so Geometry properties > Puzzle shows and edits the same puzzle.
+      const target = entries.find((entry) => entry.kind === "diagram" && entry.object.objId === objId);
+      if (target?.kind === "diagram") {
+        const stored = await storePuzzleOnLessonNote(info.subsectionId, info.notebookId, target.object, scene);
+        if (!stored) {
+          toast({ title: "Puzzle saved for this page", description: "The lesson note could not be updated yet. Open the lesson note and save it to keep the puzzle there too." });
+        }
+      }
       setEntries((entries) => entries.map((entry) =>
         entry.kind === "diagram" && entry.object.objId === objId
           ? { ...entry, object: { ...entry.object, attrs: { ...entry.object.attrs, scene } } }

@@ -19,6 +19,7 @@ import { expandMatrixFillers, matrixLineChips } from "@/lib/floating/matrixChips
 import type { SolutionObject } from "@/lib/floating/solutionItems";
 import { readSolutionObjects, isFloatableObject, isPuzzleDiagram, sortByPlacement } from "@/lib/floating/solutionItems";
 import { boardObjects, orderByPlacement } from "@/lib/lessonnotes/lessonOutline";
+import { refreshDiagramCopy } from "@/lib/floating/diagramSource";
 
 /** Objects stored on a block, filtered to what the student board may show. */
 const blockObjects = (block?: BlockRow | null): SolutionObject[] => {
@@ -520,6 +521,7 @@ export const buildReservoirs = (sections: SectionRow[]): Reservoir[] => {
       const lines: ReservoirLine[] = [];
       const fragmentsFromLines: string[] = [];
       const solutionBlock = findBlock(sub.blocks, "solution");
+      const solutionSourceObjects = readSolutionObjects({ objects: (solutionBlock as any)?.content_json?.objects });
       const parsedSolution = parseSolutionExplanations(solutionBlock?.content_ascii);
 
       if (sourceLines && sourceLines.length > 0) {
@@ -527,7 +529,10 @@ export const buildReservoirs = (sections: SectionRow[]): Reservoir[] => {
           const rl = sourceLines[k];
           const eq = (rl.equation ?? "").trim();
           const isNotebookOnly = (rl as any).notebookOnly === true;
-          const lineNoteObjects = readNoteObjects((rl as any).noteObjects);
+          // Highlighted diagrams are copies: draw them from the lesson note's
+          // current diagram (single source of truth), puzzle by newest save.
+          const lineNoteObjects = readNoteObjects((rl as any).noteObjects)
+            .map((object) => refreshDiagramCopy(object, solutionSourceObjects));
           if (!eq && !isNotebookOnly) continue;
           // Preserve the EXACT order the teacher generated. No shuffle, no
           // rearrangement — the floating-number page should reflect the
