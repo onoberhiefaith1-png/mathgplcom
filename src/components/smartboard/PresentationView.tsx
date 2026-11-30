@@ -225,7 +225,8 @@ import { Check as CheckIcon, LayoutGrid as LayoutGridIcon, Shapes as ShapesIcon 
 import { listCanvases, listCanvasSlides, type Slide, type SlideCanvasRecord } from "@/lib/lessonnotes/slides";
 import { SlidePlayer } from "@/components/lessonnotes/slides/SlidePlayer";
 import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView";
-import { DiagramWritingSection, type PuzzleEvaluationSnapshot } from "./DiagramPuzzle";
+import { DiagramBand, DiagramWritingSection, type PuzzleEvaluationSnapshot } from "./DiagramPuzzle";
+import { bandHeightPx, bandShiftEntries, bandSnapshot, bestSnapshot, freeBandRow, sanitizeDrawings, type DiagramDrawing } from "@/lib/geometry/diagramBands";
 import { readPuzzleScene } from "@/lib/graph/graphPuzzle";
 import { buildDiagramPuzzle, diagramProgressSteps, evaluatePuzzleJoints, gradeDiagramPuzzle, puzzleJointMarks, puzzleSelection } from "@/lib/geometry/diagramPuzzle";
 import { BoardRelationshipView } from "@/components/smartboard/BoardRelationshipView";
@@ -904,9 +905,13 @@ const PresentationView = ({
   });
   const [bandExtra, setBandExtra] = useState<Record<string, number>>({});
   const [diagramHeights, setDiagramHeights] = useState<Record<string, number>>({});
-  const [diagramAttempts, setDiagramAttempts] = useState<Record<string, PuzzleEvaluationSnapshot>>({});
-  /** Which diagram drawing areas are open (yellow lines + tray), per question. */
-  const [diagramOpen, setDiagramOpen] = useState<Record<string, boolean>>({});
+  /** Diagram bands, per question: every opening of the diagram icon is its own drawing at its own row. */
+  const [diagramDrawings, setDiagramDrawings] = useState<Record<string, DiagramDrawing[]>>({});
+  /** Drawings currently open (yellow lines + tray). */
+  const [openDrawingIds, setOpenDrawingIds] = useState<string[]>([]);
+  /** Row push-down of the visible diagram bands (set after the bands are measured). */
+  const [bandEntries, setBandEntries] = useState<RowOverflow[]>([]);
+  const bandDragStartRef = useRef<Record<string, number>>({});
   const [surface, setSurface] = useState<Surface>(() => {
     const saved = typeof window !== "undefined" ? localStorage.getItem(SURFACE_KEY) : null;
     return saved === "blackboard" ? "blackboard" : "whiteboard";
@@ -1903,10 +1908,12 @@ const PresentationView = ({
     for (const v of Object.values(beatOverflowRef.current)) {
       if (v.px > 0.5) out.push([v.at, v.px, true]);
     }
+    // Diagram bands sit between rows: their row and every row below move down.
+    out.push(...bandEntries);
     out.sort((a, b) => a[0] - b[0]);
     return out;
     // heightsTick / beatTick force recomputation when measurements change.
-  }, [grid.CURSOR_HEIGHT, heightsTick, beatTick]);
+  }, [grid.CURSOR_HEIGHT, heightsTick, beatTick, bandEntries]);
 
   /** Accumulated downward push (px) applied to `line` by taller ink above. */
   const shiftFor = useCallback((line: number): number => {
@@ -3461,8 +3468,36 @@ const PresentationView = ({
       const scene = readPuzzleScene(object.nodeType, object.attrs);
       if (!scene) return [];
       const puzzle = buildDiagramPuzzle(scene, puzzleSelection(scene));
-      return puzzle.pieces.length ? [{ row, objectId: object.objId, scene, puzzle, graph: object.nodeType === "smartGraph" }] : [];
+      const graph = object.nodeType === "smartGraph";
+      return puzzle.pieces.length ? [{ row, objectId: object.objId, scene, puzzle, graph, graphReference: graph ? object.attrs : undefined }] : [];
     })), [guidedLines]);
+  // The graded attempt of each diagram is the best of its drawings on this question.
+  const currentDrawings = useMemo(() => diagramDrawings[current?.id ?? ""] ?? [], [diagramDrawings, current?.id]);
+  const diagramAttempts = useMemo(() => {
+    const out: Record<string, PuzzleEvaluationSnapshot> = {};
+    for (const activity of diagramActivities) {
+      const drawings = currentDrawings.filter((drawing) => drawing.objId === activity.objectId && drawing.instances.length);
+      const best = bestSnapshot(drawings.map((drawing) => bandSnapshot(activity.scene, drawing.instances, activity.graphReference)));
+      if (best) out[`${current?.id}:${activity.objectId}`] = best;
+    }
+    return out;
+  }, [diagramActivities, currentDrawings, current?.id]);
+  const bandHeights = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const drawing of currentDrawings) {
+      const activity = diagramActivities.find((item) => item.objectId === drawing.objId);
+      if (!activity) continue;
+      const open = openDrawingIds.includes(drawing.id);
+      // A closed, empty drawing leaves no gap.
+      if (!open && !drawing.instances.length) continue;
+      out[drawing.id] = bandHeightPx(activity.scene, drawing.instances, grid.LINE_HEIGHT);
+    }
+    return out;
+  }, [currentDrawings, diagramActivities, openDrawingIds, grid.LINE_HEIGHT]);
+  useLayoutEffect(() => {
+    const next = bandShiftEntries(currentDrawings, bandHeights);
+    setBandEntries((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+  }, [currentDrawings, bandHeights]);
   const diagramResults = useMemo(() => diagramActivities.map(({ row, objectId, scene, puzzle, graph }) => {
     const snapshot = diagramAttempts[`${current?.id}:${objectId}`];
     const placements = new Map(snapshot?.placements);
@@ -5820,6 +5855,7 @@ const PresentationView = ({
       seededOwnersRef.current = -1;
     }
     if (boardIncoming.notebookRows) setNotebookRowLines(new Set(boardIncoming.notebookRows));
+    if (boardIncoming.diagramDrawings) setDiagramDrawings(sanitizeDrawings(boardIncoming.diagramDrawings));
     if (boardIncoming.lineOffsets) setLineOffsets(boardIncoming.lineOffsets);
     if (boardIncoming.smartLines) setSmartLines(boardIncoming.smartLines as SmartLine[]);
     if (boardIncoming.boxes) setBoxes(boardIncoming.boxes as MagnetBox[]);
@@ -5848,6 +5884,7 @@ const PresentationView = ({
     sensor, zoom, surface, profileId, inkColorId, placeholderColorId,
     activeLineIdx, questionId: current?.id ?? null,
     notebookRows: [...notebookRowLines],
+    diagramDrawings,
     ...(gameChrome ? { rowOwners } : {}),
   } as AssessBoardState;
 
@@ -5859,13 +5896,14 @@ const PresentationView = ({
       sensor, zoom, surface, profileId, inkColorId, placeholderColorId,
       activeLineIdx, questionId: current?.id ?? null,
       notebookRows: [...notebookRowLines],
+      diagramDrawings,
       ...(gameChrome ? { rowOwners } : {}),
     });
   }, [
     boardSessionActive, boardSessionLoaded, canEdit, pushBoardState,
     beatCursor, bandExtra, freeLines, lineOffsets, smartLines, boxes,
     sensor, zoom, surface, profileId, inkColorId, placeholderColorId,
-    activeLineIdx, current?.id, notebookRowLines, gameChrome, rowOwners,
+    activeLineIdx, current?.id, notebookRowLines, gameChrome, rowOwners, diagramDrawings,
   ]);
 
   // Safety re-publish — `push` de-dupes identical content, so this is a no-op
@@ -6811,7 +6849,8 @@ const PresentationView = ({
     awardedExpressionBySlotRef.current = {};
     predictiveAwardedRef.current = {};
     preClearedRef.current.reset();
-    setDiagramAttempts({});
+    setDiagramDrawings({});
+    setOpenDrawingIds([]);
     setPlaybackResetGeneration((generation) => generation + 1);
 
     await timer.reset();
@@ -7845,17 +7884,46 @@ const PresentationView = ({
             if ((!references.length && !activities.length) || !activeLayout) return null;
             const layoutId = activeLayout.id;
             const top = rowTopPx(bandEnd(activeLayout) + 2);
-            const keyOf = (object: { objId: string }) => `${current?.id}:${object.objId}`;
-            const anyOpen = activities.some((object) => diagramOpen[keyOf(object)]);
+            const questionId = current?.id ?? "";
+            const keyOf = (object: { objId: string }) => `${questionId}:${object.objId}`;
+            const drawings = (diagramDrawings[questionId] ?? []).filter((drawing) =>
+              activities.some((object) => object.objId === drawing.objId));
+            const anyOpen = drawings.some((drawing) => openDrawingIds.includes(drawing.id));
             const solutionLayout = [...layouts].reverse().find((layout) =>
               layout.beat.kind === "problem" || layout.beat.kind === "exercise-prompt") ?? activeLayout;
             const iconTop = rowTopPx(Math.max(solutionLayout.startLine, bandStart(solutionLayout) - 1));
             const iconSize = Math.max(32, Math.min(44, grid.LINE_HEIGHT - 4));
+            // A band can sit anywhere from just under "Solution" down to one
+            // row past the last written row.
+            const minRow = bandStart(solutionLayout);
+            const written = Object.keys(freeLines).map(Number)
+              .filter((row) => Number.isFinite(row) && freeLines[row]?.length);
+            const maxRow = Math.max(minRow, bandEnd(activeLayout) + 1, ...written.map((row) => Math.ceil(row) + 1));
+            const setQuestionDrawings = (update: (list: DiagramDrawing[]) => DiagramDrawing[]) =>
+              setDiagramDrawings((previous) => ({ ...previous, [questionId]: update(previous[questionId] ?? []) }));
+            const toggle = () => {
+              if (anyOpen) {
+                // Closing hides the yellow lines and the tray; the drawing stays.
+                const closing = new Set(openDrawingIds);
+                setOpenDrawingIds([]);
+                setQuestionDrawings((list) => list.filter((drawing) => !closing.has(drawing.id) || drawing.instances.length > 0));
+                return;
+              }
+              // Each opening is a new drawing at the writing cursor.
+              const created: DiagramDrawing[] = [];
+              const preferred = Math.max(minRow, Math.round(sensor.line));
+              for (const object of activities) {
+                const row = freeBandRow([...drawings, ...created], preferred + created.length, minRow, maxRow);
+                created.push({ id: `${object.objId}@${Date.now().toString(36)}${created.length}`, objId: object.objId, row, instances: [] });
+              }
+              setQuestionDrawings((list) => [...list, ...created]);
+              setOpenDrawingIds(created.map((drawing) => drawing.id));
+            };
             return (
               <>
                 {activities.length > 0 && (
                   <button type="button" data-diagram-toggle
-                    aria-label={anyOpen ? "Close diagram drawing area" : "Open diagram drawing area"}
+                    aria-label={anyOpen ? "Close diagram band" : "Open diagram band"}
                     aria-pressed={anyOpen}
                     title={anyOpen ? "Close diagram" : "Draw the diagram"}
                     className={`absolute z-[47] grid place-items-center rounded-lg border-2 shadow-sm transition-colors ${anyOpen
@@ -7863,39 +7931,53 @@ const PresentationView = ({
                       : "border-yellow-400 bg-white/90 text-slate-700 hover:bg-yellow-50"}`}
                     style={{ top: iconTop, left: Math.max(2, (grid.MARGIN_LEFT - iconSize) / 2), width: iconSize, height: iconSize }}
                     onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setDiagramOpen((previous) => {
-                        const next = { ...previous };
-                        for (const object of activities) next[keyOf(object)] = !anyOpen;
-                        return next;
-                      });
-                    }}>
+                    onClick={(event) => { event.stopPropagation(); toggle(); }}>
                     <ShapesIcon className="h-5 w-5" aria-hidden />
                   </button>
                 )}
-                <DiagramWritingSection key={layoutId} top={top} reveal={anyOpen} onHeight={(height) => {
-                  setDiagramHeights((current) => current[layoutId] === height ? current : { ...current, [layoutId]: height });
-                }}>
-                  {[...references, ...activities].map((object) => {
-                    const key = keyOf(object);
-                    const activity = isDiagramActivity(object);
-                    const open = !!diagramOpen[key];
-                    return (
-                      <div key={`${key}:${playbackResetGeneration}`} className={activity
-                        ? open ? "pointer-events-auto w-full" : "pointer-events-none w-full"
-                        : "pointer-events-auto w-fit max-w-full overflow-x-auto rounded bg-white"}
-                        onPointerDown={activity && !open ? undefined : (event) => event.stopPropagation()}>
+                {drawings.map((drawing) => {
+                  const object = activities.find((item) => item.objId === drawing.objId);
+                  const scene = diagramActivities.find((item) => item.objectId === drawing.objId)?.scene;
+                  const height = bandHeights[drawing.id];
+                  if (!object || !scene || !height) return null;
+                  const open = openDrawingIds.includes(drawing.id);
+                  return (
+                    <div key={`${drawing.id}:${playbackResetGeneration}`} data-diagram-band-slot={drawing.row}
+                      className={open ? "pointer-events-auto" : "pointer-events-none"}
+                      style={{ position: "absolute", zIndex: 46, top: rowTopPx(drawing.row) - height,
+                        left: grid.MARGIN_LEFT, right: compactMargins ? 12 : 32 }}>
+                      <DiagramBand scene={scene} open={open} instances={drawing.instances} height={height}
+                        pitch={grid.LINE_HEIGHT} ink={ink}
+                        graphReference={object.nodeType === "smartGraph" ? object.attrs : undefined}
+                        onChange={(instances) => setQuestionDrawings((list) => list.map((item) =>
+                          item.id === drawing.id ? { ...item, instances } : item))}
+                        onBandDrag={(rows, done) => {
+                          const start = bandDragStartRef.current[drawing.id] ?? drawing.row;
+                          bandDragStartRef.current[drawing.id] = start;
+                          if (done) delete bandDragStartRef.current[drawing.id];
+                          setQuestionDrawings((list) => {
+                            const row = freeBandRow(list, start + rows, minRow, maxRow, drawing.id);
+                            return list.map((item) => item.id === drawing.id && item.row !== row ? { ...item, row } : item);
+                          });
+                        }} />
+                    </div>
+                  );
+                })}
+                {references.length > 0 && (
+                  <DiagramWritingSection key={layoutId} top={top} onHeight={(height) => {
+                    setDiagramHeights((current) => current[layoutId] === height ? current : { ...current, [layoutId]: height });
+                  }}>
+                    {references.map((object) => (
+                      <div key={`${keyOf(object)}:${playbackResetGeneration}`}
+                        className="pointer-events-auto w-fit max-w-full overflow-x-auto rounded bg-white"
+                        onPointerDown={(event) => event.stopPropagation()}>
                         <SolutionObjectView nodeType={object.nodeType} attrs={object.attrs}
-                          presentation={activity} zoom={zoom} puzzleInk={ink}
-                          puzzleOpen={activity ? open : undefined}
-                          puzzleAttempt={diagramAttempts[key]}
-                          onPuzzleEvaluate={(snapshot) => setDiagramAttempts((previous) => ({ ...previous, [key]: snapshot }))}
+                          zoom={zoom} puzzleInk={ink}
                           reviewRole={isTeacher ? "teacher" : "student"} />
                       </div>
-                    );
-                  })}
-                </DiagramWritingSection>
+                    ))}
+                  </DiagramWritingSection>
+                )}
               </>
             );
           })()}

@@ -16,6 +16,7 @@ import {
   type Placement, type Position, type PuzzlePiece, type StampInstance,
 } from "@/lib/geometry/diagramPuzzle";
 import type { GeometryScene } from "@/lib/geometry/scene";
+import { bandBoard, bandFrame, keepInsideBand } from "@/lib/geometry/diagramBands";
 
 const control = "rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100 disabled:opacity-40";
 const primary = "rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-40";
@@ -575,10 +576,11 @@ export function DiagramWritingSection({
     if (!element) return;
     const measure = () => callback.current(element.offsetHeight);
     measure();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") return () => callback.current(0);
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
+    // Gone from the board: release the space it held.
+    return () => { observer.disconnect(); callback.current(0); };
   }, []);
   useEffect(() => {
     if (!reveal) return;
@@ -901,6 +903,334 @@ export function DiagramStampBoard({ scene, open, onEvaluate, initialAttempt, gra
           </div>
         </aside>
       </div>
+    </div>
+  );
+}
+
+type BandPieceDrag = StampDrag & { pointer: Position };
+type BandDrag = { start: number; pointer: number };
+
+/**
+ * Smartboard diagram band. Open, it is nothing but two yellow lines with the
+ * drawing between them, and a slim tray of pre-drawn pieces at the side of
+ * the screen. Pieces are stamps: every tap or drag places another copy and
+ * the tray never empties. A placed piece stays exactly where it was put; the
+ * band grows downwards to hold it. Select a piece and press Delete or
+ * Backspace to take it off. The yellow lines are the handle: drag them to
+ * move the band up or down between the rows of the solution.
+ *
+ * Closed, only the drawing remains, as plain ink on the board.
+ */
+export function DiagramBand({
+  scene, open, instances, onChange, height, pitch, onBandDrag, graphReference, ink = "currentColor",
+}: {
+  scene: GeometryScene;
+  open: boolean;
+  instances: StampInstance[];
+  onChange: (instances: StampInstance[]) => void;
+  /** Height of the band on the board, in px (whole rows). */
+  height: number;
+  /** Row pitch in px, used to turn a band drag into rows. */
+  pitch: number;
+  /** Rows moved since the drag started; `done` on release. */
+  onBandDrag?: (rows: number, done: boolean) => void;
+  graphReference?: Record<string, unknown>;
+  ink?: string;
+}) {
+  const puzzle = bandBoard(scene);
+  const pieces = useMemo(() => new Map(puzzle.pieces.map((piece) => [piece.id, piece])), [puzzle]);
+  const tray = useMemo(() => arrangePuzzleTray(puzzle.pieces, puzzleTrayOrder(scene) ?? puzzle.pieces.map((piece) => piece.id)), [puzzle, scene]);
+  const latest = useRef(instances);
+  latest.current = instances;
+  const [selected, setSelected] = useState<string>();
+  const [ghost, setGhost] = useState<{ piece: string; x: number; y: number }>();
+  const [paneWidth, setPaneWidth] = useState(0);
+  const host = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const board = useRef<SVGSVGElement>(null);
+  const drag = useRef<BandPieceDrag | null>(null);
+  const bandDrag = useRef<BandDrag | null>(null);
+  const known = instances.filter((instance) => pieces.has(instance.piece));
+  const frame = bandFrame(scene, known, paneWidth);
+  const inset = Math.max(0, (height - frame.height) / 2);
+  const chosen = known.find((instance) => instance.iid === selected);
+  const thumbFrame = useMemo(() => bandFrame(scene, []), [scene]);
+
+  useEffect(() => {
+    const element = pane.current;
+    if (!element) return;
+    const measure = () => setPaneWidth(element.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) { setSelected(undefined); return; }
+    const frame = requestAnimationFrame(() => host.current?.scrollIntoView?.({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+
+  function commit(next: StampInstance[]) {
+    latest.current = next;
+    onChange(next);
+  }
+
+  function upsert(iid: string, pieceId: string, pose: Placement, owner?: string | null) {
+    const current = latest.current;
+    const before = current.find((instance) => instance.iid === iid);
+    const piece = pieces.get(pieceId);
+    const safe = piece ? keepInsideBand(scene, piece, pose) : pose;
+    const nextOwner = owner === null ? undefined : owner ?? before?.owner;
+    const updated: StampInstance = { iid, piece: pieceId, x: safe.x, y: safe.y, angle: safe.angle, ...(nextOwner ? { owner: nextOwner } : {}) };
+    let next = before ? current.map((instance) => instance.iid === iid ? updated : instance) : [...current, updated];
+    if (before) {
+      // Text attached to this copy travels with it.
+      const angle = safe.angle - before.angle;
+      next = next.map((instance) => instance.owner === iid
+        ? { ...instance, ...transform(instance, before, { ...safe, angle }) } : instance);
+    }
+    commit(next);
+  }
+
+  function remove(iid: string) {
+    commit(latest.current.filter((instance) => instance.iid !== iid)
+      .map((instance) => instance.owner === iid ? { ...instance, owner: undefined } : instance));
+    setSelected((current) => current === iid ? undefined : current);
+  }
+
+  function textTargets() {
+    return puzzle.textSockets.flatMap((socket) => {
+      if (!socket.ownerId) return [];
+      return latest.current.flatMap((instance) => {
+        const piece = pieces.get(instance.piece);
+        if (!piece || piece.isText || !piece.visible.includes(socket.ownerId!)) return [];
+        return [{ point: transform(socket.point, piece.origin, instance), owner: instance.iid }];
+      });
+    });
+  }
+
+  function emptySpot(piece: PuzzlePiece): Placement {
+    // A tap places the piece where the original diagram has it, stepping
+    // aside for each copy already there.
+    const copies = latest.current.filter((instance) => instance.piece === piece.id).length;
+    const step = (copies % 6) * 18;
+    return { x: piece.origin.x + step, y: piece.origin.y + step, angle: 0 };
+  }
+
+  function startPiece(event: PointerEvent, piece: PuzzlePiece, current?: StampInstance) {
+    if (!open || event.button !== 0 || drag.current || !host.current) return;
+    const screen = board.current?.getScreenCTM();
+    if (!screen) return;
+    event.preventDefault();
+    event.stopPropagation();
+    host.current.setPointerCapture?.(event.pointerId);
+    const matrix = screen.inverse();
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
+    const iid = current?.iid ?? newInstanceId(piece.id);
+    if (current) setSelected(iid);
+    drag.current = {
+      iid, piece: piece.id, matrix, before: current, fresh: !current,
+      start: { x: event.clientX, y: event.clientY }, pointer: { x: event.clientX, y: event.clientY },
+      offset: current ? { x: current.x - point.x, y: current.y - point.y } : { x: 0, y: 0 },
+    };
+  }
+
+  function startBand(event: PointerEvent) {
+    if (!open || event.button !== 0 || !host.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    host.current.setPointerCapture?.(event.pointerId);
+    bandDrag.current = { start: event.clientY, pointer: event.pointerId };
+  }
+
+  function insideBand(event: PointerEvent) {
+    const rect = host.current?.getBoundingClientRect();
+    return !!rect && event.clientX >= rect.left && event.clientX <= rect.right
+      && event.clientY >= rect.top - 12 && event.clientY <= rect.bottom + 12;
+  }
+
+  function move(event: PointerEvent, finish = false) {
+    const moving = bandDrag.current;
+    if (moving) {
+      const rows = Math.round((event.clientY - moving.start) / (pitch > 0 ? pitch : 40));
+      if (finish) bandDrag.current = null;
+      onBandDrag?.(rows, finish);
+      return;
+    }
+    const active = drag.current;
+    if (!active) return;
+    const piece = pieces.get(active.piece);
+    if (!piece) return;
+    if (finish) { drag.current = null; setGhost(undefined); }
+    const travelled = Math.hypot(event.clientX - active.start.x, event.clientY - active.start.y);
+    if (finish && active.fresh && travelled < 6) {
+      upsert(active.iid, piece.id, emptySpot(piece));
+      setSelected(active.iid);
+      board.current?.focus();
+      return;
+    }
+    if (!insideBand(event)) {
+      if (active.fresh) {
+        // Still on its way from the tray: follow the finger without a copy.
+        if (!finish) setGhost({ piece: piece.id, x: event.clientX, y: event.clientY });
+        if (latest.current.some((instance) => instance.iid === active.iid)) remove(active.iid);
+        return;
+      }
+      // Dragging a placed piece out of the band takes it off.
+      if (finish) remove(active.iid);
+      return;
+    }
+    setGhost(undefined);
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(active.matrix);
+    const next = { x: point.x + active.offset.x, y: point.y + active.offset.y, angle: active.before?.angle ?? 0 };
+    if (!finish) {
+      upsert(active.iid, piece.id, next, null);
+      return;
+    }
+    if (piece.isText) {
+      const socket = textTargets()
+        .filter((item) => distance(item.point, next) < 14)
+        .sort((a, b) => distance(a.point, next) - distance(b.point, next))[0];
+      upsert(active.iid, piece.id, socket ? { ...next, ...socket.point } : next, socket ? socket.owner : null);
+    } else {
+      upsert(active.iid, piece.id, snapStamp(piece, pieces, latest.current, active.iid, next, 18));
+    }
+    setSelected(active.iid);
+    board.current?.focus();
+  }
+
+  function cancel() {
+    if (bandDrag.current) { bandDrag.current = null; onBandDrag?.(0, true); }
+    const active = drag.current;
+    drag.current = null;
+    setGhost(undefined);
+    if (!active) return;
+    if (active.before) upsert(active.iid, active.piece, active.before, active.before.owner ?? null);
+    else if (latest.current.some((instance) => instance.iid === active.iid)) remove(active.iid);
+  }
+
+  function keyboard(event: KeyboardEvent<SVGSVGElement>) {
+    if (!chosen) return;
+    if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      event.stopPropagation();
+      remove(chosen.iid);
+      return;
+    }
+    const direction: Record<string, Position> = {
+      ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+    };
+    const offset = direction[event.key];
+    if (!offset) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const step = event.shiftKey ? 10 : 1;
+    upsert(chosen.iid, chosen.piece, { ...chosen, x: chosen.x + offset.x * step, y: chosen.y + offset.y * step }, null);
+  }
+
+  const ordered = known.filter((instance) => instance.iid !== selected).concat(chosen ? [chosen] : []);
+  const drawing = (
+    <svg ref={open ? board : undefined} width={frame.width} height={frame.height} tabIndex={open ? 0 : undefined}
+      aria-label={open ? "Diagram band" : "Diagram drawing"} data-band-drawing
+      className="block max-w-none touch-none overflow-visible outline-none"
+      viewBox={`${frame.left} ${frame.top} ${frame.width} ${frame.height}`} onKeyDown={open ? keyboard : undefined}
+      onPointerDown={open ? (event) => {
+        if (!(event.target as Element).closest("[data-puzzle-piece]")) setSelected(undefined);
+      } : undefined}>
+      <rect x={frame.left} y={frame.top} width={frame.width} height={frame.height} fill="transparent" />
+      {graphReference && <g pointerEvents="none"><PuzzleGraphPaper raw={graphReference} ink={ink} /></g>}
+      {ordered.map((instance) => {
+        const piece = pieces.get(instance.piece)!;
+        const anchors = piece.anchors.map((point) => transform(point, piece.origin, instance));
+        return (
+          <g key={instance.iid} data-puzzle-piece className={open ? "cursor-grab active:cursor-grabbing" : undefined}
+            pointerEvents={open ? undefined : "none"} aria-selected={open ? instance.iid === selected : undefined}
+            onPointerDown={open ? (event) => startPiece(event, piece, instance) : undefined}>
+            {open && instance.iid === selected && (
+              <g opacity={0.35} style={{ filter: "drop-shadow(0 0 3px #facc15)" }}>
+                <PieceDrawing piece={piece} pose={instance} width={frame.width} height={frame.height} ink="#facc15" />
+              </g>
+            )}
+            <PieceDrawing piece={piece} pose={instance} width={frame.width} height={frame.height} ink={ink} />
+            {open && anchors.length === 2 && (
+              <line x1={anchors[0].x} y1={anchors[0].y} x2={anchors[1].x} y2={anchors[1].y} stroke="transparent" strokeWidth={18} />
+            )}
+            {open && <circle cx={instance.x} cy={instance.y} r={10} fill="transparent" />}
+          </g>
+        );
+      })}
+    </svg>
+  );
+
+  if (!open) {
+    if (!known.length) return null;
+    return (
+      <div className="pointer-events-none relative w-full" style={{ height }} aria-label="Diagram drawing">
+        <div ref={pane} className="w-full overflow-hidden" style={{ paddingTop: inset }}>{drawing}</div>
+      </div>
+    );
+  }
+
+  const thumb = (piece: PuzzlePiece) => {
+    const radius = piece.previewRadius;
+    return (
+      <svg width={60} height={60} viewBox={`${-radius} ${-radius} ${radius * 2} ${radius * 2}`} aria-hidden="true"
+        className="block [&_*]:[vector-effect:non-scaling-stroke] [&_path]:[stroke-width:1.6px] [&_line]:[stroke-width:1.6px]">
+        <PieceDrawing piece={piece} pose={{ x: 0, y: 0, angle: 0 }} width={thumbFrame.width} height={thumbFrame.height} ink={ink} />
+      </svg>
+    );
+  };
+  const ghostPiece = ghost ? pieces.get(ghost.piece) : undefined;
+  const handle = (edge: "top" | "bottom") => (
+    <div data-band-line={edge} role="separator" aria-orientation="horizontal" aria-label="Move diagram band"
+      className="absolute inset-x-0 z-[1] flex h-4 cursor-row-resize touch-none items-center"
+      style={edge === "top" ? { top: -8 } : { bottom: -8 }}
+      onPointerDown={startBand}>
+      <div className="h-[3px] w-full rounded-full bg-yellow-400" />
+    </div>
+  );
+
+  return (
+    <div ref={host} data-diagram-band className="relative w-full" style={{ height }}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onPointerMove={(event) => move(event)}
+      onPointerUp={(event) => move(event, true)}
+      onLostPointerCapture={() => { if (drag.current || bandDrag.current) cancel(); }}
+      onPointerCancel={cancel}>
+      {handle("top")}
+      <div ref={pane} className="h-full w-full overflow-x-auto overflow-y-hidden" style={{ paddingTop: inset }}>{drawing}</div>
+      {handle("bottom")}
+      {typeof document !== "undefined" && createPortal(
+        <>
+          <aside aria-label="Diagram pieces" data-diagram-tray
+            className="fixed right-2 top-1/2 z-[80] flex max-h-[80dvh] -translate-y-1/2 flex-col gap-1 overflow-y-auto rounded-2xl bg-white/95 p-1.5 text-slate-900 shadow-lg ring-1 ring-yellow-300"
+            onPointerDown={(event) => event.stopPropagation()}>
+            {tray.map((piece) => (
+              <button type="button" key={piece.id} aria-label={piece.name} data-tray-piece={piece.id}
+                className="touch-none rounded-lg p-0.5 hover:bg-yellow-100"
+                onPointerDown={(event) => startPiece(event, piece)}
+                onClick={(event) => {
+                  if (event.detail !== 0 || drag.current) return;
+                  const iid = newInstanceId(piece.id);
+                  upsert(iid, piece.id, emptySpot(piece));
+                  setSelected(iid);
+                  board.current?.focus();
+                }}>
+                {thumb(piece)}
+              </button>
+            ))}
+          </aside>
+          {ghostPiece && ghost && (
+            <div className="pointer-events-none fixed z-[81] -translate-x-1/2 -translate-y-1/2 opacity-80" style={{ left: ghost.x, top: ghost.y }}>
+              {thumb(ghostPiece)}
+            </div>
+          )}
+        </>, document.body,
+      )}
     </div>
   );
 }

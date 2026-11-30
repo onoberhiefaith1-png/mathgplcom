@@ -30,6 +30,8 @@ export type AssessBoardState = {
   notebookRows?: number[];
   /** Game only: row → Game line, so restored rows return to their own lines. */
   rowOwners?: Record<number, number>;
+  /** Diagram bands per question: their row and the pieces placed in them. */
+  diagramDrawings?: unknown;
 };
 
 export type AssessBoardSnapshot = AssessBoardState & {
