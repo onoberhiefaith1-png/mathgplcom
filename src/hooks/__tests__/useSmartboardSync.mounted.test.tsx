@@ -93,6 +93,10 @@ describe("useSmartboardSync (mounted, fake channel)", () => {
     await act(async () => handlers.get("state")!({ payload: own }));
     expect(api!.incoming).toBeNull();
     const peer = { seq: 1, epoch: "e", author: "student", ts: 1, full: true, patch: state(3, ["z"]) };
+    // The teacher follows only the student holding the pen.
+    await act(async () => handlers.get("state")!({ payload: peer }));
+    expect(api!.incoming).toBeNull();
+    await act(async () => handlers.get("control")!({ payload: { activeStudentId: "student" } }));
     await act(async () => handlers.get("state")!({ payload: peer }));
     const first = api!.incoming;
     expect(first?.activeLineIdx).toBe(3);
@@ -123,8 +127,20 @@ describe("useSmartboardSync (mounted, fake channel)", () => {
     expect(frames().length).toBe(10);
     expect(renders - r0).toBe(0);
     expect(api!.getDiagnostics().seqSent).toBeGreaterThanOrEqual(10);
+    await act(async () => handlers.get("control")!({ payload: { activeStudentId: "student" } }));
     const r1 = renders;
     await act(async () => handlers.get("state")!({ payload: { seq: 1, epoch: "p", author: "student", ts: 1, full: true, patch: state(7, ["s"]) } }));
     expect(renders - r1).toBe(1);
+  });
+
+  it("the teacher ignores a student who no longer holds the pen", async () => {
+    vi.advanceTimersByTime(BROADCAST_INTERVAL_MS + 1);
+    api!.pushSnapshot(state(5, []));
+    await act(async () => handlers.get("control")!({ payload: { activeStudentId: "student" } }));
+    await act(async () => handlers.get("state")!({ payload: { seq: 1, epoch: "s", author: "student", ts: 1, full: true, patch: state(2, []) } }));
+    expect(api!.incoming?.activeLineIdx).toBe(2);
+    await act(async () => handlers.get("control")!({ payload: { activeStudentId: null } }));
+    await act(async () => handlers.get("state")!({ payload: { seq: 1, epoch: "s2", epochAt: 9e15, author: "student", ts: 2, full: true, patch: state(0, []) } }));
+    expect(api!.incoming?.activeLineIdx).toBe(2); // unchanged
   });
 });

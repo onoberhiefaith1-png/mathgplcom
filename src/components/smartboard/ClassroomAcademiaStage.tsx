@@ -281,8 +281,7 @@ export function ClassroomAcademiaPanel({
                   className="min-h-24 whitespace-pre-wrap rounded-xl border border-border bg-card p-3 text-sm"
                   data-testid="classroom-academia-working"
                 >
-                  {work.working ||
-                    "The teacher has not written on this question yet."}
+                  {work.working || "Working appears here as it is written."}
                 </pre>
               ) : (
                 <textarea
@@ -427,7 +426,7 @@ export function ClassroomAcademiaPanel({
               addLabel=""
               empty={
                 state.classId
-                  ? "No subjects for you in this class."
+                  ? "No subjects in this class yet."
                   : "Choose a class."
               }
             />

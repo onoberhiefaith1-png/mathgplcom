@@ -99,9 +99,11 @@ export function workspaceAcademiaEntry(
 }
 
 /**
- * Subjects the teacher sees. A school workspace keeps the subjects assigned
- * to them (not an "authored by me" filter). A connected workspace shows every
- * subject in the academia they opened.
+ * Subjects the teacher sees. Academia is public: every subject opens for
+ * everyone, by any route (school owner, admin, manager, any teacher). Only
+ * editing is restricted, and that is enforced where items are edited, never
+ * here. In a school workspace the subjects assigned to this teacher come
+ * first; nothing is hidden.
  */
 export function visibleSubjects<T extends { id: string }>(
   entry: WorkspaceAcademiaEntry,
@@ -110,7 +112,10 @@ export function visibleSubjects<T extends { id: string }>(
 ): T[] {
   if (entry === "connected") return [...subjects];
   const mine = new Set(assignedIds);
-  return subjects.filter((subject) => mine.has(subject.id));
+  return [
+    ...subjects.filter((subject) => mine.has(subject.id)),
+    ...subjects.filter((subject) => !mine.has(subject.id)),
+  ];
 }
 
 /**

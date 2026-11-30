@@ -141,6 +141,9 @@ export function useSmartboardSync(opts: {
   /** Frames that could not leave yet because the socket was not live. */
   const outboxRef = useRef<Array<{ event: string; payload: unknown }>>([]);
   const selfIdRef = useRef<string | null>(null);
+  /** Who holds the pen, readable from the engine without re-creating it. */
+  const activeStudentIdRef = useRef<string | null>(null);
+  activeStudentIdRef.current = activeStudentId;
   const identityRef = useRef({ notebookId, sourceFingerprint });
   identityRef.current = { notebookId, sourceFingerprint };
   const diagRef = useRef<SyncDiagnostics>({
@@ -212,6 +215,7 @@ export function useSmartboardSync(opts: {
       }
       const row = data as { state_json?: unknown; active_student_id?: string | null } | null;
       if (!row) return null;
+      activeStudentIdRef.current = row.active_student_id ?? null;
       setActiveStudentId(row.active_student_id ?? null);
       const sj = row.state_json;
       return sj && typeof sj === "object" && "v" in sj ? (sj as RowSnapshot) : null;
@@ -245,6 +249,13 @@ export function useSmartboardSync(opts: {
       identity: () => ({ notebookId: identityRef.current.notebookId, fingerprint: identityRef.current.sourceFingerprint }),
       send: (event, payload) => (event === "want" ? sendRequest(payload) : emit(event, payload)),
       requestsReady: () => requestsJoinedRef.current,
+      // The teacher's board moves only for the student holding the pen. A
+      // student who held it earlier, or a saved copy with no author, never
+      // overrides the teacher (that made Next and the floating numbers snap
+      // back as if they were switched off).
+      follows: role === "teacher"
+        ? (author) => !!author && author === activeStudentIdRef.current
+        : () => true,
       onApply: (snap, source) => {
         if (cancelled) return;
         setIncoming(snap);
@@ -318,7 +329,10 @@ export function useSmartboardSync(opts: {
       // postgres_changes made every student re-read the row about once a second.)
       channel.on("broadcast", { event: "control" }, ({ payload }) => {
         const p = payload as { activeStudentId?: string | null } | null;
-        if (p && "activeStudentId" in p) setActiveStudentId(p.activeStudentId ?? null);
+        if (p && "activeStudentId" in p) {
+          activeStudentIdRef.current = p.activeStudentId ?? null;
+          setActiveStudentId(p.activeStudentId ?? null);
+        }
       });
     },
     onStatus: (joined) => {
@@ -347,6 +361,16 @@ export function useSmartboardSync(opts: {
     onStatus: (joined) => { requestsJoinedRef.current = joined; },
   });
 
+  // A student whose pen was taken back stops publishing at once: no more
+  // heartbeats, answers to requests or saved copies of its old board.
+  useEffect(() => {
+    if (role === "teacher" || !holdsBoardRef.current) return;
+    if (selfId && activeStudentId === selfId) return;
+    engineRef.current?.release();
+    holdsBoardRef.current = false;
+    setHoldsBoard(false);
+  }, [role, activeStudentId, selfId]);
+
   /** Publish local board state. Local rendering has already happened. */
   const pushSnapshot = useCallback((state: BoardState) => {
     if (!classId) return;
@@ -362,6 +386,7 @@ export function useSmartboardSync(opts: {
       .from("class_smartboard_state")
       .upsert({ class_id: classId, active_student_id: uid, updated_at: new Date().toISOString() }, { onConflict: "class_id" });
     if (!error) {
+      activeStudentIdRef.current = uid;
       setActiveStudentId(uid);
       emit("control", { activeStudentId: uid });
     } else console.warn("[smartboard-sync] active student update failed", error.message);

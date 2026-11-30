@@ -782,6 +782,8 @@ const PresentationView = ({
       onRemotePlan,
     });
   const isActiveStudent = role === "student" && !!selfId && activeStudentId === selfId;
+  const penHolderRef = useRef<string | null>(activeStudentId);
+  penHolderRef.current = activeStudentId;
   const canEdit = assessmentMode ? !viewOnly : (isTeacher || isActiveStudent);
 
   // ── Assessment grading state (assessment mode only) ──────────────────────
@@ -1783,6 +1785,10 @@ const PresentationView = ({
   useEffect(() => {
     if (!syncEnabled || !incoming) return;
     if (incoming.author && selfId && incoming.author === selfId) return; // own echo
+    // The teacher's board follows only the student holding the pen. A board
+    // from anyone else (a student who held it earlier, a saved copy with no
+    // author) must not move the teacher's lesson, numbers or Next.
+    if (isTeacher && !(incoming.author && incoming.author === penHolderRef.current)) return;
     applyingRemoteRef.current = true;
     if (typeof incoming.beatCursor === "number") setBeatCursor(incoming.beatCursor);
     if (incoming.bandExtra) setBandExtra(incoming.bandExtra);
@@ -1812,7 +1818,7 @@ const PresentationView = ({
     }
     const t = window.setTimeout(() => { applyingRemoteRef.current = false; }, 0);
     return () => window.clearTimeout(t);
-  }, [incoming, syncEnabled, selfId, role]);
+  }, [incoming, syncEnabled, selfId, role, isTeacher]);
 
   // ── Live mirroring: broadcast local board state while we hold edit rights. ──
   // The floating-number workspace (active line, engagement, shared arrangement)

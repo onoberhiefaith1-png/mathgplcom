@@ -84,10 +84,21 @@ export async function updateSubject(id: string, name: string) {
   const { error } = await db.from("academia_subjects").update({ name }).eq("id", id);
   if (error) throw error;
 }
-export async function isAcademiaOrgOwner(orgId: string): Promise<boolean> {
+/**
+ * May this person edit everything in the school's Academia? The school owner,
+ * the school admin and the school manager can (see migration
+ * 20261130120000_academia_public_view_school_editors). Everyone else may view
+ * everything and edit only what they created.
+ */
+export async function isAcademiaSchoolEditor(orgId: string): Promise<boolean> {
   const { data, error } = await db.rpc("is_org_owner", { _org_id: orgId });
-  if (error) return false;
-  return data === true;
+  if (!error && data === true) return true;
+  const manager = await db.rpc("staff_is_manager", { _org: orgId });
+  return !manager.error && manager.data === true;
+}
+/** Kept for existing callers: the school owner, admin or manager. */
+export async function isAcademiaOrgOwner(orgId: string): Promise<boolean> {
+  return isAcademiaSchoolEditor(orgId);
 }
 
 export async function setSubjectTeachers(subjectId: string, teacherIds: string[]) {
@@ -228,7 +239,7 @@ export async function loadSessionContext(sessionId: string) {
   const canBuild = subject ? Boolean((await db.rpc("academia_can_build_subject", { _subject: subject.id })).data) : false;
   const { data: u } = await supabase.auth.getUser();
   const { data: org } = await db.rpc("academia_org_of_session", { _session: sessionId });
-  const { data: owner } = org ? await db.rpc("is_org_owner", { _org_id: org }) : { data: false };
+  const owner = org ? await isAcademiaSchoolEditor(org as string) : false;
   const canManageSession = Boolean(owner || (u.user && (session as AcademiaSession).created_by === u.user.id));
   return {
     session: session as AcademiaSession,

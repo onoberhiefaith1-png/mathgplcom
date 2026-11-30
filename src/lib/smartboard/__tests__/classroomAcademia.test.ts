@@ -99,18 +99,22 @@ describe("workspace Academia entry", () => {
     expect(workspaceAcademiaEntry(null)).toBe("connected");
   });
 
-  it("keeps subjects assigned to the teacher, including ones they did not author", () => {
+  it("shows every subject (Academia is public); a school lists the teacher's assigned subjects first", () => {
     const subjects = [
       { id: "authored", name: "Mine" },
       { id: "assigned", name: "School algebra" },
-      { id: "hidden", name: "Someone else's" },
+      { id: "other", name: "Someone else's" },
     ];
     expect(
       visibleSubjects("school", subjects, ["assigned"]).map((row) => row.id),
-    ).toEqual(["assigned"]);
+    ).toEqual(["assigned", "authored", "other"]);
+    // The school owner is assigned to nothing and still sees everything.
+    expect(
+      visibleSubjects("school", subjects, []).map((row) => row.id),
+    ).toEqual(["authored", "assigned", "other"]);
     expect(
       visibleSubjects("connected", subjects, ["assigned"]).map((row) => row.id),
-    ).toEqual(["authored", "assigned", "hidden"]);
+    ).toEqual(["authored", "assigned", "other"]);
   });
 
   it("lists every academia connected by membership or enrolment", () => {

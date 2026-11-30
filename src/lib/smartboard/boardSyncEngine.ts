@@ -256,6 +256,11 @@ export type BoardSyncPeerOptions = {
   persist?: (row: RowSnapshot) => Promise<boolean> | void;
   /** Read the saved copy. */
   loadRow?: () => Promise<RowSnapshot | null>;
+  /** Whose boards this device follows. The teacher follows only the student
+   *  holding the pen: a stale board from a student who held it earlier, or a
+   *  saved copy with no author, must never move the teacher's board. Default:
+   *  follow everyone. */
+  follows?: (author: string) => boolean;
   random?: () => number;
 };
 
@@ -345,6 +350,23 @@ export class BoardSyncPeer {
     return Math.max(this.cfg.minIntervalMs, Math.ceil(((this.broadcastCost - this.tokens) / rate) * 1000));
   }
   get publishing() { return this.lastLocal !== null; }
+
+  /** Stop publishing (the pen was taken back): no more heartbeats, answers to
+   *  requests or saved copies from this device, so its last board can never
+   *  overwrite whoever edits next. */
+  release() {
+    this.lastLocal = null;
+    this.lastSent = null;
+    this.lastSentHash = null;
+    for (const t of [this.sendTimer, this.fullTimer, this.beatTimer, this.persistTimer]) {
+      if (t !== null) this.clock.clearTimeout(t);
+    }
+    this.sendTimer = this.fullTimer = this.beatTimer = this.persistTimer = null;
+  }
+
+  private followsAuthor(author: string | undefined | null) {
+    return this.o.follows ? this.o.follows(author ?? "") : true;
+  }
   get sentSeq() { return this.seq; }
   get board() { return this.merged; }
   get pendingNeeds() { return [...this.needs.entries()]; }
@@ -543,6 +565,7 @@ export class BoardSyncPeer {
 
   private onFrame(f: BoardDelta) {
     if (typeof f.seq !== "number" || this.isSelf(f.author)) return;
+    if (!this.followsAuthor(f.author)) return;
     const author = f.author || "anon";
     this.lastLiveAt = this.clock.now();
     const stamp: Stamp = { epoch: f.epoch ?? "legacy", epochAt: f.epochAt ?? 0, seq: f.seq };
@@ -613,6 +636,7 @@ export class BoardSyncPeer {
 
   private onBeat(b: BeatFrame) {
     if (typeof b.seq !== "number" || this.isSelf(b.author)) return;
+    if (!this.followsAuthor(b.author)) return;
     const author = b.author || "anon";
     this.lastLiveAt = this.clock.now();
     this.metrics.lastBeatAt = this.clock.now();
@@ -716,6 +740,7 @@ export class BoardSyncPeer {
     try { row = await this.o.loadRow(); } catch { return false; }
     if (this.stopped || !row || typeof row !== "object" || !("v" in row)) return false;
     if (this.isSelf(row.author) && this.publishing) return false;
+    if (!this.isSelf(row.author) && !this.followsAuthor(row.author)) return false;
     const { v: _v, author, ts, syncEpoch, syncEpochAt, syncSeq, syncHash: _h, syncAudience, ...state } = row;
     if (typeof syncAudience === "number" && syncAudience > 0 && !this.publishing) this.setAudience(syncAudience);
     const who = author || "anon";
@@ -744,6 +769,17 @@ export class BoardSyncPeer {
 
   private emit(author: string, ts: number, source: "peer" | "row") {
     if (!this.merged) return;
+    if (this.lastLocal && !this.isSelf(author)) {
+      // This device publishes too (teacher + pen holder): what it shows now is
+      // its board, so a later full answer, heartbeat or saved copy carries the
+      // current board, not the one from before this change.
+      // Teacher-only fields (Academia, surface) stay with the teacher: a pen
+      // holder never starts sending them.
+      const own = "academia" in this.lastLocal || "boardSurface" in this.lastLocal;
+      const current = { ...this.lastLocal, ...(own ? this.merged : withoutTeacherOnly(this.merged)) } as BoardState;
+      this.lastLocal = current;
+      if (this.lastSent) { this.lastSent = current; this.lastSentHash = null; }
+    }
     this.metrics.lastAppliedAt = this.clock.now();
     this.o.onApply({ v: 1, author, ts, ...this.merged }, source);
   }

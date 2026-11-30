@@ -21,11 +21,12 @@ function classroom(opts: { latency?: number; audience?: number } = {}) {
   let row: RowSnapshot | null = null;
   const peers = new Map<string, { peer: BoardSyncPeer; online: boolean; shown: BoardState | null; fp: string }>();
   let drop: (m: Msg, to: string) => boolean = () => false;
-  const add = (id: string, fp = "fp") => {
+  const add = (id: string, fp = "fp", follows?: (author: string) => boolean) => {
     const entry = { peer: null as unknown as BoardSyncPeer, online: false, shown: null as BoardState | null, fp };
     entry.peer = new BoardSyncPeer({
       clock, random: () => 0.5, config: { audience: opts.audience ?? 1 },
       selfId: () => id,
+      follows,
       identity: () => ({ notebookId: "nb", fingerprint: entry.fp }),
       send: (event, payload) => {
         const m = { from: id, event, payload: JSON.parse(JSON.stringify(payload)) };
@@ -247,5 +248,68 @@ describe("board sync engine: a class", () => {
     const before = asked();
     await c.run(8000);
     expect(asked() - before).toBeLessThanOrEqual(1);
+  });
+
+  it("a teacher's board never snaps back to a student who held the pen earlier (class notes Next / floating numbers)", async () => {
+    const c = classroom();
+    let pen: string | null = "holder";
+    const t = c.add("teacher", "fp", (a) => !!a && a === pen);
+    const h = c.add("holder");
+    await c.connect("teacher"); await c.connect("holder");
+    t.peer.update(board({ beatCursor: 0 }));
+    await c.run(500);
+    h.peer.update(board({ beatCursor: 0, freeLines: { 1: "x" } }));
+    await c.run(500);
+    // The pen is taken back; the student's device stops publishing.
+    pen = null;
+    h.peer.release();
+    t.peer.update(board({ beatCursor: 3, activeLineIdx: 2, lineEngaged: true }));
+    await c.run(500);
+    t.shown = null;
+    // More students join and ask for the board.
+    const s1 = c.add("s1"); const s2 = c.add("s2");
+    await c.connect("s1"); await c.connect("s2");
+    await c.run(4000);
+    expect(t.shown).toBeNull(); // nothing moved the teacher's board
+    expect(s1.shown?.beatCursor).toBe(3);
+    expect(s2.shown?.activeLineIdx).toBe(2);
+    const late = c.sent.filter((m) => m.from === "holder");
+    const before = late.length;
+    await c.run(5000);
+    expect(c.sent.filter((m) => m.from === "holder").length).toBe(before); // no heartbeats after release
+  });
+
+  it("the teacher ignores a stale board even before release, unless that student holds the pen", async () => {
+    const c = classroom();
+    const t = c.add("teacher", "fp", (a) => a === "holder-now");
+    const old = c.add("old-holder");
+    await c.connect("teacher"); await c.connect("old-holder");
+    t.peer.update(board({ beatCursor: 5 }));
+    old.peer.update(board({ beatCursor: 0 }));
+    await c.run(3000);
+    expect(t.shown).toBeNull();
+    // A saved copy with no author is not followed either.
+    c.setRow({ v: 1, author: "", ts: c.clock.now(), ...board({ beatCursor: 1 }), syncEpoch: "z", syncEpochAt: 1e15, syncSeq: 9 } as RowSnapshot);
+    t.peer.resume("visible");
+    await c.run(100);
+    expect(t.shown).toBeNull();
+  });
+
+  it("an idle publisher answers requests with the board it now shows, not its old one", async () => {
+    const c = classroom();
+    const t = c.add("teacher", "fp", (a) => a === "holder");
+    const h = c.add("holder");
+    await c.connect("teacher"); await c.connect("holder");
+    h.peer.update(board({ beatCursor: 0 }));
+    await c.run(500);
+    t.peer.update(board({ beatCursor: 4, boardSurface: "lesson" }));
+    await c.run(500);
+    expect(h.shown?.beatCursor).toBe(4);
+    // Only the pen holder's answer reaches the new student.
+    c.setDrop((m, to) => m.from === "teacher" && to === "student");
+    const s = c.add("student");
+    await c.connect("student");
+    await c.run(4000);
+    expect(s.shown?.beatCursor).toBe(4);
   });
 });
