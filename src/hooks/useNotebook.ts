@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { syncDocumentToNotebook } from "@/lib/lessonnotes/syncDocumentToNotebook";
+import { loadNotebookStructureRows } from "@/lib/lessonnotes/loadNotebookStructure";
 import { repairDocumentMath } from "@/lib/lessonnotes/aiToNodes";
 import { withTimeout } from "@/lib/async/withTimeout";
 import { resilient, friendlyMessage } from "@/lib/net/resilient";
@@ -116,6 +117,8 @@ export function useNotebook(notebookId: string | undefined) {
   // The legacy Smartboard tables load in the background — the editor only
   // needs the notebooks row to open, so it must never wait for them.
   const [structureLoaded, setStructureLoaded] = useState(false);
+  /** Set when the sections could not be read (e.g. a database timeout). */
+  const [structureError, setStructureError] = useState<string | null>(null);
 
   // A note can be OPENED by people who only have read access (shared class
   // member, Community viewer, school owner). Every write path below must stay
@@ -174,19 +177,18 @@ export function useNotebook(notebookId: string | undefined) {
   /** The three legacy structure queries (Smartboard tables). Background work. */
   const loadStructure = useCallback(async () => {
     if (!notebookId) return;
-    const [{ data: secs }, { data: subs }, { data: blks }] = await Promise.all([
-      supabase.from("notebook_sections").select("*").eq("notebook_id", notebookId).order("order_index"),
-      supabase
-        .from("notebook_subsections")
-        .select("*, notebook_sections!inner(notebook_id)")
-        .eq("notebook_sections.notebook_id", notebookId)
-        .order("order_index"),
-      supabase
-        .from("notebook_blocks")
-        .select("*, notebook_sections!inner(notebook_id)")
-        .eq("notebook_sections.notebook_id", notebookId)
-        .order("order_index"),
-    ]);
+    let rows: Awaited<ReturnType<typeof loadNotebookStructureRows>>;
+    try {
+      rows = await loadNotebookStructureRows(supabase, notebookId);
+    } catch (error) {
+      // Never turn a failed read into an empty lesson: the Smartboard shows
+      // the error, and nothing is migrated or rebuilt from missing rows.
+      console.warn("[useNotebook] lesson structure failed to load", error);
+      setStructureError(error instanceof Error ? error.message : "Could not load the lesson sections");
+      return;
+    }
+    setStructureError(null);
+    const { sections: secs, subsections: subs, blocks: blks } = rows;
 
     const subBySection = new Map<string, SubsectionRow[]>();
     (subs ?? []).forEach((s: any) => {
@@ -780,6 +782,9 @@ export function useNotebook(notebookId: string | undefined) {
     notebook,
     sections,
     loading,
+    structureLoaded,
+    structureError,
+    reloadStructure: loadStructure,
     saveState,
     canEdit,
 

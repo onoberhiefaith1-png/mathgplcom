@@ -68,6 +68,7 @@ import type { EditTarget, MirrorUiStatus } from "@/lib/smartboard/manualEdit/typ
 import { BackButton } from "@/components/common/BackButton";
 
 import { useNotebook } from "@/hooks/useNotebook";
+import { RIGHT_TOOL_TOP } from "@/lib/smartboard/classControlLayout";
 import { buildLessonBoardSource, beatNeedsFloatingMath, type Beat, type Reservoir } from "@/lib/smartboard/presentation";
 import { applyPlan, loadPlan } from "@/lib/smartboard/presentationPlan";
 import { startSession, freezeSession, cancelSession, type EditingSession } from "@/lib/smartboard/editingSession";
@@ -634,7 +635,19 @@ const PresentationView = ({
     [boardStudentId, classIdProp, workspace, gameId, assessmentId, boardQuestionId, notebookId],
   );
 
-  const { notebook, sections, loading } = useNotebook(assessmentMode ? undefined : (notebookId ?? undefined));
+  const {
+    notebook,
+    sections,
+    loading,
+    structureLoaded,
+    structureError,
+    reloadStructure,
+  } = useNotebook(assessmentMode ? undefined : (notebookId ?? undefined));
+  // The sections load after the notebook row. Until they arrive (or if they
+  // fail) the board would only hold its title card, so say so instead of
+  // silently showing a one-page lesson with Next disabled.
+  const lessonSectionsStatus: "ready" | "loading" | "error" =
+    assessmentMode || !notebookId ? "ready" : structureError ? "error" : structureLoaded === false ? "loading" : "ready";
 
 
   const syncEnabled = !!classIdProp && !assessmentMode;
@@ -7090,6 +7103,36 @@ const PresentationView = ({
     >
       <TutorGuideHost lines={tutorGuideLines} currentLine={activeLineIdx} question={effectiveReservoir?.caption ?? null} />
 
+      {lessonSectionsStatus !== "ready" && (
+        <div
+          role={lessonSectionsStatus === "error" ? "alert" : "status"}
+          data-testid="smartboard-sections-status"
+          data-status={lessonSectionsStatus}
+          className="absolute left-1/2 top-14 z-[80] -translate-x-1/2 flex items-center gap-3 rounded-lg border px-4 py-2 text-sm shadow-lg"
+          style={{
+            background: lessonSectionsStatus === "error" ? "#fef2f2" : palette.chromeBg,
+            color: lessonSectionsStatus === "error" ? "#991b1b" : palette.chromeFg,
+            borderColor: lessonSectionsStatus === "error" ? "#fecaca" : palette.chromeBorder,
+          }}
+        >
+          {lessonSectionsStatus === "error" ? (
+            <>
+              <span>Could not load this lesson's sections{structureError ? ` (${structureError})` : ""}.</span>
+              <button
+                type="button"
+                data-testid="smartboard-sections-retry"
+                onClick={() => { void reloadStructure?.(); }}
+                className="rounded-md bg-red-700 px-2.5 py-1 text-xs font-semibold text-white"
+              >
+                Try again
+              </button>
+            </>
+          ) : (
+            <span>Loading lesson sections…</span>
+          )}
+        </div>
+      )}
+
 
 
       {/* Presenter Preview — 30% split pane (teacher only). Not an overlay:
@@ -9184,15 +9227,16 @@ const PresentationView = ({
             Sensor D-pad (bottom-center, 4-direction). Nothing renders here. */}
       </div>}
 
-      {/* RIGHT rail — two-point line tool. */}
+      {/* RIGHT rail — two-point line tool. Sits BELOW the right-edge Next
+          chevron: centred on it, it covered Next on every question. */}
       {canEdit && carrierVisible && !mobileStudent && (
         <div
           data-sb-chrome
+          data-testid="smartboard-two-point-rail"
           className="absolute z-30 flex flex-col items-center gap-2"
           style={{
             right: 12,
-            top: "50%",
-            transform: "translateY(-50%)",
+            top: RIGHT_TOOL_TOP,
             userSelect: "none",
           }}
           onPointerDown={(e) => e.stopPropagation()}

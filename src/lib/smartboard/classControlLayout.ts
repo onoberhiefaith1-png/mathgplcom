@@ -23,3 +23,17 @@ export const classControlSpans = () => ({
   studentEdit: [-studentEditOffset, -studentEditOffset + CONTROL] as const,
   studentAccess: [-studentAccessOffset, -studentAccessOffset + CONTROL] as const,
 });
+
+/**
+ * Right edge: the Next-section chevron is centred at 50% and is 64px tall.
+ * The two-point line tool used to be centred on the same spot, so on every
+ * question it covered the chevron and swallowed the teacher's Next taps.
+ * It now sits below the chevron, with a gap.
+ */
+export const RIGHT_NEXT_HALF_HEIGHT = 32;
+const RIGHT_TOOL_GAP = 12;
+export const RIGHT_TOOL_TOP = `calc(50% + ${RIGHT_NEXT_HALF_HEIGHT + RIGHT_TOOL_GAP}px)`;
+export const rightEdgeSpans = () => ({
+  next: [-RIGHT_NEXT_HALF_HEIGHT, RIGHT_NEXT_HALF_HEIGHT] as const,
+  twoPointTool: [RIGHT_NEXT_HALF_HEIGHT + RIGHT_TOOL_GAP, RIGHT_NEXT_HALF_HEIGHT + RIGHT_TOOL_GAP + CONTROL] as const,
+});
