@@ -20,7 +20,7 @@ import { MathVisual } from "./extensions/MathVisual";
 import { MathInline } from "./extensions/MathInline";
 import { MathBlock } from "./extensions/MathBlock";
 import { INLINE_OBJECT_TYPES, isDiagramActivity } from "@/lib/floating/solutionItems";
-import { DiagramPuzzlePlayer, type PuzzleEvaluationSnapshot } from "@/components/smartboard/DiagramPuzzle";
+import { DiagramPuzzlePlayer, DiagramStampBoard, type PuzzleEvaluationSnapshot } from "@/components/smartboard/DiagramPuzzle";
 import { puzzleChoices, puzzleSelection } from "@/lib/geometry/diagramPuzzle";
 import { CanvasSlideViewer, clampCanvasScale } from "./slides/CanvasSlideViewer";
 
@@ -40,9 +40,12 @@ interface Props {
   onPuzzleEvaluate?: (snapshot: PuzzleEvaluationSnapshot) => void;
   puzzleAttempt?: PuzzleEvaluationSnapshot;
   puzzleInk?: string;
+  /** Smartboard stamp board: whether its yellow drawing area and tray are open.
+   *  Leave undefined for the classic one-copy puzzle. */
+  puzzleOpen?: boolean;
 }
 
-export const SolutionObjectView = ({ nodeType, attrs, presentation = false, zoom, notebookId, reviewRole = "teacher", onPuzzleEvaluate, puzzleAttempt, puzzleInk }: Props) => {
+export const SolutionObjectView = ({ nodeType, attrs, presentation = false, zoom, notebookId, reviewRole = "teacher", onPuzzleEvaluate, puzzleAttempt, puzzleInk, puzzleOpen }: Props) => {
   const geometryScene = useMemo(() => nodeType === "geometryDiagram" || nodeType === "smartGraph"
     ? readPuzzleScene(nodeType, attrs) : null, [nodeType, attrs]);
   // Set BEFORE the editor is created so the node views read it on first mount.
@@ -68,6 +71,9 @@ export const SolutionObjectView = ({ nodeType, attrs, presentation = false, zoom
     if (presentation && isDiagramActivity({ nodeType, attrs })) {
       const selected = puzzleSelection(geometryScene);
       if (selected.length && puzzleChoices(geometryScene).some(({ id }) => selected.includes(id))) {
+        if (puzzleOpen !== undefined) {
+          return <DiagramStampBoard scene={geometryScene} open={puzzleOpen} ink={puzzleInk} graphReference={nodeType === "smartGraph" ? attrs : undefined} onEvaluate={onPuzzleEvaluate} initialAttempt={puzzleAttempt} />;
+        }
         return <DiagramPuzzlePlayer scene={geometryScene} ink={puzzleInk} graphReference={nodeType === "smartGraph" ? attrs : undefined} onEvaluate={onPuzzleEvaluate} initialPlacements={puzzleAttempt?.placements} />;
       }
     }

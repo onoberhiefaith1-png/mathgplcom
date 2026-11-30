@@ -12,7 +12,8 @@ import { GeometryDiagram } from "@/components/lessonnotes/GeometryDiagram";
 import {
   arrangePuzzleTray, buildDiagramPuzzle, distance, gradeDiagramPuzzle, puzzleChoices, puzzleSelection, puzzleTrayOrder, puzzleGroups, puzzleJointMarks, scorePuzzleJoints, withPuzzleGroups,
   evaluatePuzzleJoints, puzzleFrame, shuffledPieces, snapAuthoredPlacement, transform, withPuzzleSelection,
-  type Placement, type Position, type PuzzlePiece,
+  assignStampInstances, instancesFromPlacements, snapStamp, stampFrame, stampPieceIds,
+  type Placement, type Position, type PuzzlePiece, type StampInstance,
 } from "@/lib/geometry/diagramPuzzle";
 import type { GeometryScene } from "@/lib/geometry/scene";
 
@@ -69,6 +70,16 @@ export function DiagramPuzzleEditor({
     if (busy || used.has(id)) return;
     setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   };
+  const uncut = choices.filter((item) => !used.has(item.id));
+  /** A click on the drawing picks exactly the part under the pointer: the
+   *  length or letter itself when a text was clicked, otherwise the object,
+   *  or, once the object is already a piece, its next uncut part. */
+  const pick = (objectId: string, field?: string) => {
+    const parts = choices.filter((choice) => choice.objectId === objectId);
+    const exact = parts.find((choice) => (choice.field ?? undefined) === field);
+    const item = exact && !used.has(exact.id) ? exact : parts.find((choice) => !used.has(choice.id));
+    if (item) toggle(item.id);
+  };
   const content = preview ? (
     <div className="w-full">
       <button type="button" className={control} onClick={() => setPreview(false)}>Back to pieces</button>
@@ -95,10 +106,7 @@ export function DiagramPuzzleEditor({
           <GeometryDiagram scene={scene} crop={!graphReference} large highlightIds={highlighted}
             frameW={graphReference ? scene.bounds.width : undefined} frameH={graphReference ? scene.bounds.height : undefined}
             frameMinX={24} frameMinY={24} explicitWidth={graphReference ? scene.bounds.width : undefined}
-            onPickObject={(id) => {
-              const item = choices.find((choice) => choice.objectId === id);
-              if (item) toggle(item.id);
-            }} />
+            pickParts onPickObject={pick} />
           </div>
         </div>
         <aside className="max-h-[55dvh] overflow-auto border-t p-3 md:max-h-[75dvh] md:border-l md:border-t-0">
@@ -108,7 +116,17 @@ export function DiagramPuzzleEditor({
               {[1, 2, 3, 4, 5].map((value) => <option key={value}>{value}</option>)}
             </select>
           </label>
-          <p className="my-2 text-sm text-slate-600">Select the objects that should move together, then add them as one piece.</p>
+          <p className="my-2 text-sm text-slate-600">Click any part of the drawing (a line, a length, a letter, an angle, a north line) or tick it below. Select the parts that should move together, then add them as one piece.</p>
+          <p className="mb-2 text-sm font-medium" aria-live="polite">
+            {uncut.length ? `${uncut.length} part${uncut.length === 1 ? "" : "s"} not yet cut` : "Every part is cut."}
+          </p>
+          {!!selected.length && (
+            <p className="mb-2 text-xs text-slate-700">Selected: {selected.map((id) => names.get(id)).join(", ")}</p>
+          )}
+          <button type="button" className={`${control} mb-2 mr-2`} disabled={busy || !uncut.length} onClick={() => {
+            setGroups((current) => [...current, ...uncut.map((item) => [item.id])]);
+            setSelected([]);
+          }}>Cut everything</button>
           <button type="button" className={primary} disabled={busy || !selected.length} onClick={() => {
             setGroups((current) => [...current, selected]);
             setSelected([]);
@@ -189,17 +207,23 @@ type Drag = {
 
 export interface PuzzleEvaluationSnapshot {
   scene: GeometryScene;
+  /** One pose per authored piece: what the grader scores. */
   placements: [string, BoardPlacement][];
+  /** Stamp board: every placed copy, extras included. */
+  instances?: StampInstance[];
   graphReference?: Record<string, unknown>;
 }
 
-export function PuzzleEvaluationView({ scene, placements, graphReference }: PuzzleEvaluationSnapshot) {
+export function PuzzleEvaluationView({ scene, placements, instances, graphReference }: PuzzleEvaluationSnapshot) {
   const puzzle = buildDiagramPuzzle(scene, puzzleSelection(scene));
+  const board = useMemo(() => instances ? buildDiagramPuzzle(scene, stampPieceIds(scene)) : null, [scene, instances]);
   const poseById = new Map(placements);
-  const solved = gradeDiagramPuzzle(puzzle.pieces, poseById, !!graphReference || !!puzzle.scaffoldIds.length);
+  const anchored = !!graphReference || (!instances && !!puzzle.scaffoldIds.length);
+  const solved = puzzle.pieces.every((piece) => poseById.has(piece.id)) && gradeDiagramPuzzle(puzzle.pieces, poseById, anchored);
   const joints = evaluatePuzzleJoints(puzzle.pieces, poseById, solved, !!graphReference);
   const expectedFrame = puzzleFrame(scene, puzzle, new Map());
-  const actualFrame = puzzleFrame(scene, puzzle, poseById);
+  const actualFrame = board && instances ? stampFrame(scene, board, instances) : puzzleFrame(scene, puzzle, poseById);
+  const boardPieces = new Map((board?.pieces ?? []).map((piece) => [piece.id, piece]));
   const marks = puzzleJointMarks(scene);
   const earned = joints.filter((joint) => joint.correct).length;
   return (
@@ -219,12 +243,18 @@ export function PuzzleEvaluationView({ scene, placements, graphReference }: Puzz
       <svg className="h-36 w-full rounded" role="img" aria-label="Student reconstruction"
         viewBox={`${actualFrame.left} ${actualFrame.top} ${actualFrame.width} ${actualFrame.height}`}>
         {graphReference && <PuzzleGraphPaper raw={graphReference} ink="currentColor" />}
-        <Drawing scene={puzzle.scene} visible={puzzle.scaffoldIds} width={actualFrame.width} height={actualFrame.height} ink="currentColor" />
-        {puzzle.pieces.map((piece) => {
-          const pose = poseById.get(piece.id);
-          return pose ? <PieceDrawing key={piece.id} piece={piece} pose={pose}
+        {instances ? instances.map((instance) => {
+          const piece = boardPieces.get(instance.piece);
+          return piece ? <PieceDrawing key={instance.iid} piece={piece} pose={instance}
             width={actualFrame.width} height={actualFrame.height} ink="currentColor" /> : null;
-        })}
+        }) : <>
+          <Drawing scene={puzzle.scene} visible={puzzle.scaffoldIds} width={actualFrame.width} height={actualFrame.height} ink="currentColor" />
+          {puzzle.pieces.map((piece) => {
+            const pose = poseById.get(piece.id);
+            return pose ? <PieceDrawing key={piece.id} piece={piece} pose={pose}
+              width={actualFrame.width} height={actualFrame.height} ink="currentColor" /> : null;
+          })}
+        </>}
       </svg>
       <p className="text-xs">{earned} / {joints.length} correct joints · {earned * marks} / {joints.length * marks} marks</p>
     </div>
@@ -557,4 +587,320 @@ export function DiagramWritingSection({
   }, [reveal]);
   return <section ref={section} aria-label="Lesson diagrams" style={{ top }}
     className="pointer-events-none absolute inset-x-0 z-[46] mx-auto w-[96%] max-w-5xl space-y-3">{children}</section>;
+}
+
+type StampDrag = {
+  iid: string;
+  piece: string;
+  matrix: DOMMatrix;
+  offset: Position;
+  start: Position;
+  fresh: boolean;
+  before?: StampInstance;
+};
+
+let stampSerial = 0;
+const newInstanceId = (piece: string) => `${piece}#${Date.now().toString(36)}${(stampSerial++).toString(36)}`;
+
+/**
+ * Smartboard diagram board. The tray holds pre-drawn pieces that work like
+ * stamps: each one can be placed again and again and the tray never empties.
+ * The board starts empty; everything placed stays exactly where it was put,
+ * also after the yellow drawing area is closed. Closed, only the drawing
+ * remains on the board.
+ */
+export function DiagramStampBoard({ scene, open, onEvaluate, initialAttempt, graphReference, ink = "currentColor" }: {
+  scene: GeometryScene;
+  open: boolean;
+  onEvaluate?: (snapshot: PuzzleEvaluationSnapshot) => void;
+  initialAttempt?: PuzzleEvaluationSnapshot;
+  graphReference?: Record<string, unknown>;
+  ink?: string;
+}) {
+  const graded = useMemo(() => buildDiagramPuzzle(scene, puzzleSelection(scene)), [scene]);
+  const puzzle = useMemo(() => buildDiagramPuzzle(scene, stampPieceIds(scene)), [scene]);
+  const pieces = useMemo(() => new Map(puzzle.pieces.map((piece) => [piece.id, piece])), [puzzle]);
+  const tray = useMemo(() => arrangePuzzleTray(puzzle.pieces, puzzleTrayOrder(scene) ?? puzzle.pieces.map((piece) => piece.id)), [puzzle, scene]);
+  const [instances, setInstances] = useState<StampInstance[]>(() =>
+    (initialAttempt?.instances ?? instancesFromPlacements(initialAttempt?.placements)).filter((instance) => pieces.has(instance.piece)));
+  const [selected, setSelected] = useState<string>();
+  const [feedback, setFeedback] = useState("");
+  const [extraSpace, setExtraSpace] = useState(0);
+  const graph = useMemo(() => graphReference ? graphPuzzleFrame(graphReference) : null, [graphReference]);
+  const anchored = !!graph;
+  const drawingPane = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const board = useRef<SVGSVGElement>(null);
+  const drag = useRef<StampDrag | null>(null);
+  const { left, top, width, height } = stampFrame(scene, puzzle, instances, extraSpace);
+  const chosen = instances.find((instance) => instance.iid === selected);
+  const chosenPiece = chosen ? pieces.get(chosen.piece) : undefined;
+
+  const assigned = useMemo(() => assignStampInstances(graded.pieces, instances, anchored), [graded, instances, anchored]);
+  const allUsed = graded.pieces.every((piece) => assigned.has(piece.id));
+  const complete = allUsed && gradeDiagramPuzzle(graded.pieces, assigned, anchored);
+  const score = scorePuzzleJoints(graded.pieces, assigned, puzzleJointMarks(scene), complete, anchored);
+
+  const evaluate = useRef(onEvaluate);
+  evaluate.current = onEvaluate;
+  useEffect(() => {
+    evaluate.current?.({ scene, placements: [...assigned], instances, graphReference });
+  }, [scene, assigned, instances, graphReference]);
+
+  const counts = new Map<string, number>();
+  for (const instance of instances) counts.set(instance.piece, (counts.get(instance.piece) ?? 0) + 1);
+
+  function upsert(iid: string, piece: string, pose: Placement, owner?: string | null) {
+    setInstances((current) => {
+      const before = current.find((instance) => instance.iid === iid);
+      const nextOwner = owner === null ? undefined : owner ?? before?.owner;
+      const updated: StampInstance = { iid, piece, x: pose.x, y: pose.y, angle: pose.angle, ...(nextOwner ? { owner: nextOwner } : {}) };
+      const next = before ? current.map((instance) => instance.iid === iid ? updated : instance) : [...current, updated];
+      if (!before) return next;
+      // Text attached to this copy travels with it.
+      const angle = pose.angle - before.angle;
+      return next.map((instance) => instance.owner === iid
+        ? { ...instance, ...transform(instance, before, { ...pose, angle }) } : instance);
+    });
+    setFeedback("");
+  }
+
+  function remove(iid: string) {
+    setInstances((current) => current.filter((instance) => instance.iid !== iid)
+      .map((instance) => instance.owner === iid ? { ...instance, owner: undefined } : instance));
+    setSelected((current) => current === iid ? undefined : current);
+    setFeedback("");
+  }
+
+  function textTargets() {
+    return puzzle.textSockets.flatMap((socket) => {
+      if (!socket.ownerId) return [];
+      return instances.flatMap((instance) => {
+        const piece = pieces.get(instance.piece);
+        if (!piece || piece.isText || !piece.visible.includes(socket.ownerId!)) return [];
+        return [{ point: transform(socket.point, piece.origin, instance), owner: instance.iid }];
+      });
+    });
+  }
+
+  function boardPoint(event: PointerEvent, matrix: DOMMatrix): Position {
+    return new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
+  }
+
+  function centreDrop(piece: PuzzlePiece) {
+    const copies = counts.get(piece.id) ?? 0;
+    const step = (copies % 6) * 18;
+    return { x: left + width / 2 + step, y: top + height / 2 + step, angle: 0 };
+  }
+
+  function startMove(event: PointerEvent, piece: PuzzlePiece, current?: StampInstance) {
+    if (!open || event.button !== 0 || drag.current || !host.current) return;
+    const screen = board.current?.getScreenCTM();
+    if (!screen) return;
+    event.preventDefault();
+    event.stopPropagation();
+    host.current.setPointerCapture(event.pointerId);
+    const matrix = screen.inverse();
+    const point = boardPoint(event, matrix);
+    const iid = current?.iid ?? newInstanceId(piece.id);
+    if (current) setSelected(iid);
+    drag.current = {
+      iid, piece: piece.id, matrix, before: current, fresh: !current,
+      start: { x: event.clientX, y: event.clientY },
+      offset: current ? { x: current.x - point.x, y: current.y - point.y } : { x: 0, y: 0 },
+    };
+  }
+
+  function move(event: PointerEvent, finish = false) {
+    const active = drag.current;
+    const rect = drawingPane.current?.getBoundingClientRect();
+    if (!active || !rect) return;
+    const piece = pieces.get(active.piece);
+    if (!piece) return;
+    if (finish) drag.current = null;
+    const travelled = Math.hypot(event.clientX - active.start.x, event.clientY - active.start.y);
+    if (finish && active.fresh && travelled < 6) {
+      // A tap on a tray piece stamps one more copy in the middle of the board.
+      upsert(active.iid, piece.id, centreDrop(piece));
+      setSelected(active.iid);
+      board.current?.focus();
+      return;
+    }
+    const inColumn = event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top - 48;
+    if (!inColumn) {
+      // Dropping back on the tray takes the copy off the board.
+      if (finish) remove(active.iid);
+      return;
+    }
+    const point = boardPoint(event, active.matrix);
+    const next = { x: point.x + active.offset.x, y: point.y + active.offset.y, angle: active.before?.angle ?? 0 };
+    if (!finish) {
+      upsert(active.iid, piece.id, next, null);
+      return;
+    }
+    if (piece.isText) {
+      const socket = textTargets()
+        .filter((item) => distance(item.point, next) < 14)
+        .sort((a, b) => distance(a.point, next) - distance(b.point, next))[0];
+      upsert(active.iid, piece.id, socket ? { ...next, ...socket.point } : next, socket ? socket.owner : null);
+    } else {
+      upsert(active.iid, piece.id, snapStamp(piece, pieces, instances, active.iid, next, 18));
+    }
+    setSelected(active.iid);
+  }
+
+  function cancelDrag() {
+    const active = drag.current;
+    drag.current = null;
+    if (!active) return;
+    if (active.before) upsert(active.iid, active.piece, active.before, active.before.owner ?? null);
+    else remove(active.iid);
+  }
+
+  function duplicate() {
+    if (!chosen || !chosenPiece) return;
+    const iid = newInstanceId(chosen.piece);
+    upsert(iid, chosen.piece, { x: chosen.x + 24, y: chosen.y + 24, angle: chosen.angle }, null);
+    setSelected(iid);
+  }
+
+  function keyboard(event: KeyboardEvent<SVGSVGElement>) {
+    if (!chosen || !chosenPiece) return;
+    const key = event.key;
+    if (key === "Delete" || key === "Backspace") {
+      event.preventDefault();
+      event.stopPropagation();
+      remove(chosen.iid);
+      return;
+    }
+    const direction: Record<string, Position> = {
+      ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
+      ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+    };
+    const offset = direction[key];
+    if (offset) {
+      event.preventDefault();
+      event.stopPropagation();
+      const step = event.shiftKey ? 10 : 1;
+      upsert(chosen.iid, chosen.piece, { ...chosen, x: chosen.x + offset.x * step, y: chosen.y + offset.y * step }, null);
+    }
+  }
+
+  const drawing = (interactive: boolean) => (
+    <svg ref={interactive ? board : undefined} width={width} height={height} tabIndex={interactive ? 0 : undefined}
+      aria-label={interactive ? "Drawing area. Use arrow keys to move the selected piece." : "Diagram drawing"}
+      className="block max-w-none touch-none overflow-hidden focus-visible:outline-blue-600"
+      style={interactive ? { outline: "2px dashed #eab308", outlineOffset: -2, minHeight: height } : { minHeight: height }}
+      viewBox={`${left} ${top} ${width} ${height}`} onKeyDown={interactive ? keyboard : undefined}
+      onPointerDown={interactive ? (event) => {
+        if (!(event.target as Element).closest("[data-puzzle-piece]")) setSelected(undefined);
+      } : undefined}>
+      <rect x={left} y={top} width={width} height={height} fill="transparent" />
+      {graphReference && <g pointerEvents="none"><PuzzleGraphPaper raw={graphReference} ink={ink} /></g>}
+      {instances.filter((instance) => instance.iid !== selected).concat(chosen ? [chosen] : []).map((instance) => {
+        const piece = pieces.get(instance.piece);
+        if (!piece) return null;
+        const anchors = piece.anchors.map((point) => transform(point, piece.origin, instance));
+        return (
+          <g key={instance.iid} data-puzzle-piece className={interactive ? "cursor-grab active:cursor-grabbing" : undefined}
+            pointerEvents={interactive ? undefined : "none"}
+            onPointerDown={interactive ? (event) => startMove(event, piece, instance) : undefined}>
+            <PieceDrawing piece={piece} pose={instance} width={width} height={height} ink={ink} />
+            {interactive && anchors.length === 2 && (
+              <line x1={anchors[0].x} y1={anchors[0].y} x2={anchors[1].x} y2={anchors[1].y}
+                stroke="transparent" strokeWidth={18} />
+            )}
+            {interactive && <circle cx={instance.x} cy={instance.y} r={10} fill="transparent" />}
+            {interactive && instance.iid === selected && (
+              <circle cx={instance.x} cy={instance.y} r={5} fill="none" stroke="#eab308" strokeWidth={2} />
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+
+  if (!open) {
+    if (!instances.length) return null;
+    return <div className="pointer-events-none w-full min-w-0 overflow-x-auto" aria-label="Diagram drawing">{drawing(false)}</div>;
+  }
+
+  return (
+    <div ref={host}
+      className="flex w-full min-w-0 flex-col rounded-md border-2 border-yellow-400"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onPointerMove={(event) => move(event)}
+      onPointerUp={(event) => { move(event, true); drag.current = null; }}
+      onLostPointerCapture={cancelDrag}
+      onPointerCancel={cancelDrag}>
+      <header className="flex flex-wrap items-center gap-2 border-b border-yellow-400 p-2">
+        <h2 className="mr-auto font-semibold">Diagram</h2>
+        <output aria-live="polite" className="text-sm tabular-nums">
+          {score.earned} / {score.available} marks · {score.correct} / {score.total} joints
+        </output>
+        <button type="button" className={control} onClick={() => setExtraSpace((space) => space + 120)}>More space</button>
+        <button type="button" className={control} disabled={!instances.length} onClick={() => {
+          setInstances([]); setSelected(undefined); setFeedback(""); setExtraSpace(0);
+        }}>Clear drawing</button>
+        <button type="button" className={primary} disabled={!instances.length} onClick={() => {
+          setFeedback(complete
+            ? "Correct. You reconstructed the diagram."
+            : allUsed
+              ? "Keep going. Check the connections, angles and label positions."
+              : "Keep going. Some parts of the diagram are still missing.");
+        }}>Check</button>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <p className="px-3 py-1 text-xs opacity-80">Tap or drag a piece from the tray. Every piece can be used again and again. Ends join when they come close.</p>
+          <div ref={drawingPane} className="min-w-0 overflow-x-auto">{drawing(true)}</div>
+          <div className="flex min-h-11 flex-wrap items-center gap-2 border-t border-yellow-400 px-3 py-1">
+            {chosen && chosenPiece && (
+              <>
+                <span className="text-sm font-medium">{chosenPiece.name}</span>
+                <button type="button" className={control} onClick={duplicate}>Duplicate</button>
+                <button type="button" className={control} onClick={() => remove(chosen.iid)}>Delete</button>
+              </>
+            )}
+            <p role="status" className="text-sm font-medium">{feedback}</p>
+          </div>
+        </main>
+        <aside aria-label="Puzzle tray" className="max-h-[32dvh] shrink-0 overflow-auto border-t border-yellow-400 p-2 md:max-h-[29rem] md:w-56 md:border-l md:border-t-0 lg:w-64">
+          <h3 className="mb-2 font-semibold">Puzzle tray</h3>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-1">
+            {tray.map((piece) => {
+              const radius = piece.previewRadius;
+              const round = piece.scene.objects.some((object) =>
+                piece.visible.includes(object.id) && (object.type === "circle" || object.type === "arc"));
+              const halfHeight = round ? radius : Math.min(radius, Math.max(18,
+                ...piece.variants[0].map((point) => Math.abs(point.y - piece.origin.y) + 14)));
+              const used = counts.get(piece.id) ?? 0;
+              return (
+                <button type="button" key={piece.id} className="relative min-w-0 touch-none rounded-md border border-current/25 p-2 text-xs hover:border-yellow-500"
+                  aria-label={`Add ${piece.name}`}
+                  onPointerDown={(event) => startMove(event, piece)}
+                  onClick={(event) => {
+                    if (event.detail !== 0 || drag.current) return;
+                    const iid = newInstanceId(piece.id);
+                    upsert(iid, piece.id, centreDrop(piece));
+                    setSelected(iid);
+                    board.current?.focus();
+                  }}>
+                  {used > 0 && <span className="absolute right-1 top-1 rounded-full bg-yellow-300 px-1.5 text-[10px] font-semibold text-slate-900">×{used}</span>}
+                  <div className="w-full overflow-x-auto">
+                    <svg width={radius * 2} height={halfHeight * 2} viewBox={`${-radius} ${-halfHeight} ${radius * 2} ${halfHeight * 2}`}
+                      className="block max-w-none overflow-hidden" aria-hidden="true">
+                      <PieceDrawing piece={piece} pose={{ x: 0, y: 0, angle: 0 }} width={width} height={height} ink={ink} />
+                    </svg>
+                  </div>
+                  <span className="block break-words">{piece.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
 }

@@ -99,6 +99,27 @@ export function arrangePuzzleTray<T extends { id: string }>(pieces: T[], order?:
   return [...arranged, ...remaining.values()];
 }
 
+/**
+ * The object a free label belongs to. A label that annotates a HIDDEN point
+ * (the tip of a north line, for example) belongs to the visible line that
+ * ends there, so the "N" travels with its north line.
+ */
+export function resolveOwnerId(scene: GeometryScene, ownerId: string | undefined): string | undefined {
+  if (!ownerId) return undefined;
+  const owner = scene.objects.find((item) => item.id === ownerId);
+  if (!owner || owner.type !== "point" || !owner.hidden) return ownerId;
+  const line = scene.objects.find((item) =>
+    (item.type === "segment" || item.type === "line" || item.type === "ray") && (item.a === ownerId || item.b === ownerId));
+  return line?.id ?? ownerId;
+}
+
+/** Text drawn as part of an object (lengths, angle values, point letters). */
+export function attachedTextParts(scene: GeometryScene, object: GeoObject) {
+  return attachedText(scene, object).map(({ field, label }) => ({
+    field, text: label.text, x: label.x, y: label.y, fontSize: label.fontSize ?? 13,
+  }));
+}
+
 function attachedText(scene: GeometryScene, object: GeoObject) {
   const labels: { id: string; field: string; label: GeoLabel }[] = [];
   const add = (
@@ -267,13 +288,60 @@ function geometry(scene: GeometryScene, object: GeoObject) {
   };
 }
 
-const nameFor = (object: GeoObject) => {
-  if (object.type === "label") return object.text;
-  if (object.type === "point") return object.label || "Point";
-  if (object.type === "segment") return object.label || "Line segment";
-  if (object.type === "angle") return object.marker === "right" ? "Right-angle marker" : "Angle";
-  if (object.type === "region") return "Shaded region";
-  return object.type[0].toUpperCase() + object.type.slice(1);
+const letter = (scene: GeometryScene, id: string) => {
+  const point = pointById(scene, id);
+  return point && !point.hidden && point.label ? point.label : "";
+};
+const isNorthTip = (scene: GeometryScene, id: string) => {
+  const point = pointById(scene, id);
+  if (!point?.hidden) return false;
+  if (/^(p_)?(n|north)[_-]?\d*([_-]?tip)?$/i.test(point.id) || /^n\d*$/i.test(point.label ?? "")) return true;
+  return scene.objects.some((item) => item.type === "label" && item.text.trim().toUpperCase() === "N" &&
+    (item.ownerId === id || Math.hypot(item.x - point.x, item.y - point.y) < 30));
+};
+
+/** A plain-language name a teacher can recognise in the piece list. */
+export function describeObject(scene: GeometryScene, object: GeoObject): string {
+  switch (object.type) {
+    case "label": {
+      const owner = resolveOwnerId(scene, object.ownerId);
+      const item = owner ? scene.objects.find((other) => other.id === owner) : undefined;
+      return item && item.type !== "label" ? `${object.text} (${describeObject(scene, item)})` : object.text;
+    }
+    case "point": return object.label ? `Point ${object.label}` : "Point";
+    case "segment":
+    case "line":
+    case "ray": {
+      const a = letter(scene, object.a);
+      const b = letter(scene, object.b);
+      const kind = object.type === "segment" ? "Line" : object.type === "line" ? "Straight line" : "Ray";
+      if (isNorthTip(scene, object.b) && a) return `North line at ${a}`;
+      if (isNorthTip(scene, object.a) && b) return `North line at ${b}`;
+      const name = a && b ? `${kind} ${a}${b}` : a || b ? `${kind} from ${a || b}` : kind;
+      return object.type === "segment" && object.label ? `${name} (${object.label})` : name;
+    }
+    case "angle": {
+      const at = letter(scene, object.vertex);
+      if (object.marker === "right") return at ? `Right angle at ${at}` : "Right-angle marker";
+      const name = at ? `Angle at ${at}` : "Angle";
+      return object.value ? `${name} (${object.value})` : name;
+    }
+    case "region": return "Shaded region";
+    case "polygon": return object.label ? `Shape ${object.label}` : "Shape";
+    case "circle": return object.label ? `Circle ${object.label}` : "Circle";
+    case "arc": return "Arc";
+    case "curve": return "Curve";
+  }
+  return "Object";
+}
+
+const textName = (scene: GeometryScene, object: GeoObject, field: string, text: string) => {
+  if (object.type === "point") return `Letter ${text}`;
+  if (object.type === "angle") {
+    const at = letter(scene, object.vertex);
+    return at ? `${text} (angle at ${at})` : `${text} (angle)`;
+  }
+  return `${text} (on ${describeObject(scene, object)})`;
 };
 
 export function buildDiagramPuzzle(scene: GeometryScene, ids: string[]) {
@@ -315,8 +383,9 @@ export function buildDiagramPuzzle(scene: GeometryScene, ids: string[]) {
       object.type === "circle" || object.type === "arc" ? object.r : 0,
       object.type === "label" ? object.text.length * (object.fontSize ?? 13) * 0.27 : 0,
     ) + 12;
+    const name = object.type === "label" ? object.text : describeObject(scene, original ?? object);
     pieces.push({
-      ...shape, id, name: nameFor(object), scene: workingScene, visible, isText: object.type === "label",
+      ...shape, id, name, scene: workingScene, visible, isText: object.type === "label",
       origin, previewRadius,
       joints: object.type === "angle" ? shape.anchors.slice(0, 1)
         : object.type === "segment" || object.type === "line" || object.type === "ray" || object.type === "point"
@@ -330,9 +399,9 @@ export function buildDiagramPuzzle(scene: GeometryScene, ids: string[]) {
   for (const object of objects) {
     if (!selected.has(objectKey(object.id))) continue;
     const attached = objects.filter((label): label is GeoLabel =>
-      label.type === "label" && label.ownerId === object.id && !selected.has(objectKey(label.id)));
+      label.type === "label" && resolveOwnerId(scene, label.ownerId) === object.id && !selected.has(objectKey(label.id)));
     addPiece(object, objectKey(object.id), attached);
-    if (object.type === "label") textSockets.push({ ownerId: object.ownerId, point: object });
+    if (object.type === "label") textSockets.push({ ownerId: resolveOwnerId(scene, object.ownerId), point: object });
   }
   for (const label of independentText) addPiece(label, label.id);
   const scaffold = objects.filter((object) => !removed.has(object.id) && !(object.type === "point" && object.hidden));
@@ -373,9 +442,10 @@ export function buildDiagramPuzzle(scene: GeometryScene, ids: string[]) {
 export function puzzleChoices(scene: GeometryScene) {
   return scene.objects.flatMap((object) => {
     const id = objectKey(object.id);
-    const main = geometry(scene, object).anchors.length ? [{ id, name: nameFor(object), objectId: object.id }] : [];
-    return [...main, ...attachedText(scene, object).map(({ id, label }) => ({
-      id, name: label.text, objectId: object.id,
+    const main = geometry(scene, object).anchors.length
+      ? [{ id, name: describeObject(scene, object), objectId: object.id, field: undefined as string | undefined }] : [];
+    return [...main, ...attachedText(scene, object).map(({ id, field, label }) => ({
+      id, name: textName(scene, object, field, label.text), objectId: object.id, field: field as string | undefined,
     }))];
   });
 }
@@ -602,4 +672,149 @@ export function diagramProgressSteps<T>(
     const joints = (byRow.get(row) ?? []).map((joint) => ({ row, joint }));
     return line.notebookOnly && joints.length ? joints : [{ row, joint: null }, ...joints];
   });
+}
+
+// ── Stamp board ────────────────────────────────────────────────────────
+// On the Smartboard the tray holds pre-drawn pieces that work like stamps:
+// each one can be placed again and again. Every placed copy is an instance.
+
+export interface StampInstance extends Placement {
+  iid: string;
+  piece: string;
+  /** The instance this text is attached to, so it travels with it. */
+  owner?: string;
+}
+
+/** Unused pieces in the editor: every choice not yet in a piece. */
+export function uncutChoices(scene: GeometryScene, used: ReadonlySet<string>) {
+  return puzzleChoices(scene).filter(({ id }) => !used.has(id));
+}
+
+/**
+ * The tray of the stamp board. The teacher's pieces come first; anything she
+ * left uncut becomes its own piece too, so the board starts EMPTY and nothing
+ * needed to draw the diagram is missing. A label that belongs to an object
+ * rides with that object instead of becoming a separate piece.
+ */
+export function stampPieceIds(scene: GeometryScene): string[] {
+  const selected = puzzleSelection(scene);
+  const chosen = new Set(selected);
+  const extras = puzzleChoices(scene).filter(({ id, field, objectId }) => {
+    if (field || chosen.has(id)) return false;
+    const object = scene.objects.find((item) => item.id === objectId);
+    if (object?.type === "label") {
+      const ownerId = resolveOwnerId(scene, object.ownerId);
+      const owner = ownerId && ownerId !== object.id ? scene.objects.find((item) => item.id === ownerId) : undefined;
+      if (owner && !(owner.type === "point" && owner.hidden) && owner.type !== "label") return false;
+    }
+    return true;
+  });
+  return [...selected, ...extras.map(({ id }) => id)];
+}
+
+/** Old saved attempts stored one pose per piece; each becomes one instance. */
+export function instancesFromPlacements(placements: readonly [string, Placement & { owner?: string }][] = []): StampInstance[] {
+  return placements.flatMap(([id, pose]) => [pose.x, pose.y, pose.angle].every(Number.isFinite)
+    ? [{ iid: id, piece: id, x: pose.x, y: pose.y, angle: pose.angle, ...(pose.owner ? { owner: pose.owner } : {}) }]
+    : []);
+}
+
+const snapPointsOf = (piece: PuzzlePiece) =>
+  piece.isText ? [] : piece.joints.length ? piece.joints : piece.anchors.slice(0, 1);
+
+/** Join the ends of a stamp to the nearest end of any other placed stamp. */
+export function snapStamp(
+  piece: PuzzlePiece,
+  pieces: ReadonlyMap<string, PuzzlePiece>,
+  instances: readonly StampInstance[],
+  self: string | undefined,
+  candidate: Placement,
+  radius: number,
+): Placement {
+  let gap = radius;
+  let result = candidate;
+  const own = snapPointsOf(piece).map((point) => transform(point, piece.origin, candidate));
+  for (const other of instances) {
+    if (other.iid === self) continue;
+    const otherPiece = pieces.get(other.piece);
+    if (!otherPiece) continue;
+    for (const target of snapPointsOf(otherPiece).map((point) => transform(point, otherPiece.origin, other))) {
+      for (const world of own) {
+        const d = distance(world, target);
+        if (d >= gap) continue;
+        gap = d;
+        result = { ...candidate, x: candidate.x + target.x - world.x, y: candidate.y + target.y - world.y };
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Grade a stamp board with the existing joint grader: choose, for each
+ * authored piece, the copy that best fits one consistent drawing. Extra copies
+ * and pieces the teacher did not cut are ignored.
+ */
+export function assignStampInstances(
+  pieces: PuzzlePiece[], instances: readonly StampInstance[], anchored: boolean,
+): Map<string, Placement> {
+  const byPiece = new Map<string, StampInstance[]>();
+  for (const instance of instances) byPiece.set(instance.piece, [...(byPiece.get(instance.piece) ?? []), instance]);
+  const used = pieces.filter((piece) => byPiece.has(piece.id));
+  if (!used.length) return new Map();
+  const offsets = anchored ? [{ x: 0, y: 0 }] : used.flatMap((piece) =>
+    byPiece.get(piece.id)!.map((instance) => ({ x: instance.x - piece.origin.x, y: instance.y - piece.origin.y }))).slice(0, 300);
+  let best = new Map<string, Placement>();
+  let bestScore = -1;
+  let bestGap = Infinity;
+  for (const offset of offsets) {
+    const map = new Map<string, Placement>();
+    let gap = 0;
+    for (const piece of used) {
+      const expected = { x: piece.origin.x + offset.x, y: piece.origin.y + offset.y };
+      let nearest = byPiece.get(piece.id)![0];
+      for (const instance of byPiece.get(piece.id)!) {
+        if (distance(instance, expected) < distance(nearest, expected)) nearest = instance;
+      }
+      gap += distance(nearest, expected);
+      map.set(piece.id, { x: nearest.x, y: nearest.y, angle: nearest.angle });
+    }
+    const score = evaluatePuzzleJoints(pieces, map, false, anchored).filter((joint) => joint.correct).length;
+    if (score > bestScore || (score === bestScore && gap < bestGap)) {
+      best = map;
+      bestScore = score;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/** Workspace frame for a stamp board: the original diagram's size, grown by placed copies. */
+export function stampFrame(
+  scene: GeometryScene,
+  puzzle: ReturnType<typeof buildDiagramPuzzle>,
+  instances: readonly StampInstance[],
+  extraHeight = 0,
+) {
+  const pieces = new Map(puzzle.pieces.map((piece) => [piece.id, piece]));
+  const points: Position[] = puzzle.pieces.flatMap((piece) => piece.variants[0]);
+  for (const instance of instances) {
+    const piece = pieces.get(instance.piece);
+    if (!piece) continue;
+    points.push(...piece.variants[0].map((point) => transform(point, piece.origin, instance)));
+    for (const object of scene.objects) {
+      if ((object.type !== "circle" && object.type !== "arc") || !piece.visible.includes(object.id)) continue;
+      const center = pointById(scene, object.center);
+      if (!center) continue;
+      const world = transform(center, piece.origin, instance);
+      points.push({ x: world.x - object.r, y: world.y - object.r }, { x: world.x + object.r, y: world.y + object.r });
+    }
+  }
+  const left = Math.min(0, ...points.map((point) => point.x)) - 36;
+  const top = Math.min(0, ...points.map((point) => point.y)) - 36;
+  return {
+    left, top,
+    width: Math.max(scene.bounds.width, ...points.map((point) => point.x)) - left + 36,
+    height: Math.max(scene.bounds.height + extraHeight, ...points.map((point) => point.y)) - top + 36,
+  };
 }

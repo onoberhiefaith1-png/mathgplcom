@@ -221,7 +221,7 @@ import { localLiveChannel, publishLocalLive } from "@/lib/smartboard/localLiveBr
 
 import { extractTermsFromAscii } from "@/lib/smartboard/floatingExtractor";
 import { sanitizePresentation } from "@/lib/lessonnotes/outputHygiene";
-import { Check as CheckIcon, LayoutGrid as LayoutGridIcon } from "lucide-react";
+import { Check as CheckIcon, LayoutGrid as LayoutGridIcon, Shapes as ShapesIcon } from "lucide-react";
 import { listCanvases, listCanvasSlides, type Slide, type SlideCanvasRecord } from "@/lib/lessonnotes/slides";
 import { SlidePlayer } from "@/components/lessonnotes/slides/SlidePlayer";
 import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView";
@@ -905,6 +905,8 @@ const PresentationView = ({
   const [bandExtra, setBandExtra] = useState<Record<string, number>>({});
   const [diagramHeights, setDiagramHeights] = useState<Record<string, number>>({});
   const [diagramAttempts, setDiagramAttempts] = useState<Record<string, PuzzleEvaluationSnapshot>>({});
+  /** Which diagram drawing areas are open (yellow lines + tray), per question. */
+  const [diagramOpen, setDiagramOpen] = useState<Record<string, boolean>>({});
   const [surface, setSurface] = useState<Surface>(() => {
     const saved = typeof window !== "undefined" ? localStorage.getItem(SURFACE_KEY) : null;
     return saved === "blackboard" ? "blackboard" : "whiteboard";
@@ -3464,7 +3466,9 @@ const PresentationView = ({
   const diagramResults = useMemo(() => diagramActivities.map(({ row, objectId, scene, puzzle, graph }) => {
     const snapshot = diagramAttempts[`${current?.id}:${objectId}`];
     const placements = new Map(snapshot?.placements);
-    const complete = gradeDiagramPuzzle(puzzle.pieces, placements, graph || !!puzzle.scaffoldIds.length);
+    // A stamp board starts empty, so it is graded wherever it was drawn.
+    const anchored = graph || (!snapshot?.instances && !!puzzle.scaffoldIds.length);
+    const complete = puzzle.pieces.every((piece) => placements.has(piece.id)) && gradeDiagramPuzzle(puzzle.pieces, placements, anchored);
     const joints = evaluatePuzzleJoints(puzzle.pieces, placements, complete, graph);
     return { row, joints, complete, marks: puzzleJointMarks(scene), snapshot };
   }), [diagramActivities, diagramAttempts, current?.id]);
@@ -4787,7 +4791,7 @@ const PresentationView = ({
     if (!assessmentMode || role !== "student" || practiceStartRef.current != null) return;
     const inked = Object.values(freeLines).some((row) => Array.isArray(row) && row.length > 0);
     const diagramStarted = Object.entries(diagramAttempts).some(([key, attempt]) =>
-      key.startsWith(`${current?.id}:`) && attempt.placements.length > 0);
+      key.startsWith(`${current?.id}:`) && (attempt.placements.length > 0 || !!attempt.instances?.length));
     if (inked || diagramStarted) practiceStartRef.current = Date.now();
   }, [assessmentMode, role, freeLines, current?.id, diagramAttempts]);
 
@@ -6010,7 +6014,8 @@ const PresentationView = ({
       // Hidden Smart Table validation — the board shows nothing; the
       // Reasoning engine decides what (if anything) to say about it.
       table: tableValidationRef.current,
-      diagram: diagramResults.find((result) => result.row === activeLineIdx)?.snapshot ?? null,
+      diagram: diagramResults.find((result) => result.row === activeLineIdx)?.snapshot
+        ?? diagramResults.find((result) => result.snapshot)?.snapshot ?? null,
 
     };
 
@@ -7826,31 +7831,72 @@ const PresentationView = ({
             const index = notebookRevealIdx ?? activeIndex;
             const line = guidedLines[index];
             const noteVisible = notebookRevealIdx != null || !noteForLine(line) || shownNotebookIdx.has(index);
-            const diagrams = noteObjectsForLine(line).filter((object) =>
-              isPuzzleDiagram(object) && (isDiagramActivity(object) || noteVisible));
-            if (!diagrams.length || !activeLayout) return null;
+            // Reference diagrams still follow the active line. Diagram
+            // activities do not: they belong to the whole question and open
+            // from the diagram icon beside "Solution", outside the step flow.
+            const references = noteObjectsForLine(line).filter((object) =>
+              isPuzzleDiagram(object) && !isDiagramActivity(object) && noteVisible);
+            const seen = new Set<string>();
+            const activities = guidedLines.flatMap((guided) => noteObjectsForLine(guided)).filter((object) => {
+              if (!isDiagramActivity(object) || seen.has(object.objId)) return false;
+              seen.add(object.objId);
+              return true;
+            });
+            if ((!references.length && !activities.length) || !activeLayout) return null;
             const layoutId = activeLayout.id;
             const top = rowTopPx(bandEnd(activeLayout) + 2);
+            const keyOf = (object: { objId: string }) => `${current?.id}:${object.objId}`;
+            const anyOpen = activities.some((object) => diagramOpen[keyOf(object)]);
+            const solutionLayout = [...layouts].reverse().find((layout) =>
+              layout.beat.kind === "problem" || layout.beat.kind === "exercise-prompt") ?? activeLayout;
+            const iconTop = rowTopPx(Math.max(solutionLayout.startLine, bandStart(solutionLayout) - 1));
+            const iconSize = Math.max(32, Math.min(44, grid.LINE_HEIGHT - 4));
             return (
-              <DiagramWritingSection key={`${layoutId}:${index}`} top={top} reveal={diagrams.some(isDiagramActivity)} onHeight={(height) => {
-                setDiagramHeights((current) => current[layoutId] === height ? current : { ...current, [layoutId]: height });
-              }}>
-                {diagrams.map((object) => {
-                  const key = `${current?.id}:${object.objId}`;
-                  return (
-                    <div key={`${key}:${playbackResetGeneration}`} className={isDiagramActivity(object)
-                      ? "pointer-events-auto w-full"
-                      : "pointer-events-auto w-fit max-w-full overflow-x-auto rounded bg-white"}
-                      onPointerDown={(event) => event.stopPropagation()}>
-                      <SolutionObjectView nodeType={object.nodeType} attrs={object.attrs}
-                        presentation={isDiagramActivity(object)} zoom={zoom} puzzleInk={ink}
-                        puzzleAttempt={diagramAttempts[key]}
-                        onPuzzleEvaluate={(snapshot) => setDiagramAttempts((previous) => ({ ...previous, [key]: snapshot }))}
-                        reviewRole={isTeacher ? "teacher" : "student"} />
-                    </div>
-                  );
-                })}
-              </DiagramWritingSection>
+              <>
+                {activities.length > 0 && (
+                  <button type="button" data-diagram-toggle
+                    aria-label={anyOpen ? "Close diagram drawing area" : "Open diagram drawing area"}
+                    aria-pressed={anyOpen}
+                    title={anyOpen ? "Close diagram" : "Draw the diagram"}
+                    className={`absolute z-[47] grid place-items-center rounded-lg border-2 shadow-sm transition-colors ${anyOpen
+                      ? "border-yellow-500 bg-yellow-300 text-slate-900"
+                      : "border-yellow-400 bg-white/90 text-slate-700 hover:bg-yellow-50"}`}
+                    style={{ top: iconTop, left: Math.max(2, (grid.MARGIN_LEFT - iconSize) / 2), width: iconSize, height: iconSize }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setDiagramOpen((previous) => {
+                        const next = { ...previous };
+                        for (const object of activities) next[keyOf(object)] = !anyOpen;
+                        return next;
+                      });
+                    }}>
+                    <ShapesIcon className="h-5 w-5" aria-hidden />
+                  </button>
+                )}
+                <DiagramWritingSection key={layoutId} top={top} reveal={anyOpen} onHeight={(height) => {
+                  setDiagramHeights((current) => current[layoutId] === height ? current : { ...current, [layoutId]: height });
+                }}>
+                  {[...references, ...activities].map((object) => {
+                    const key = keyOf(object);
+                    const activity = isDiagramActivity(object);
+                    const open = !!diagramOpen[key];
+                    return (
+                      <div key={`${key}:${playbackResetGeneration}`} className={activity
+                        ? open ? "pointer-events-auto w-full" : "pointer-events-none w-full"
+                        : "pointer-events-auto w-fit max-w-full overflow-x-auto rounded bg-white"}
+                        onPointerDown={activity && !open ? undefined : (event) => event.stopPropagation()}>
+                        <SolutionObjectView nodeType={object.nodeType} attrs={object.attrs}
+                          presentation={activity} zoom={zoom} puzzleInk={ink}
+                          puzzleOpen={activity ? open : undefined}
+                          puzzleAttempt={diagramAttempts[key]}
+                          onPuzzleEvaluate={(snapshot) => setDiagramAttempts((previous) => ({ ...previous, [key]: snapshot }))}
+                          reviewRole={isTeacher ? "teacher" : "student"} />
+                      </div>
+                    );
+                  })}
+                </DiagramWritingSection>
+              </>
             );
           })()}
 

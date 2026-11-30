@@ -5,11 +5,13 @@
 import { useMemo } from "react";
 import type {
   GeometryScene,
+  GeoAngle,
   GeoObject,
   GeoPoint,
   SceneDiff,
 } from "@/lib/geometry/scene";
 import { pointById } from "@/lib/geometry/scene";
+import { attachedTextParts } from "@/lib/geometry/diagramPuzzle";
 import { regionEdgesToPath } from "@/lib/geometry/editor/boundary";
 import { labelCenter, normalizeRotation } from "@/lib/geometry/textRotation";
 import { readMap } from "@/lib/geometry/map/model";
@@ -68,7 +70,13 @@ interface Props {
    * Read-only object picking. When supplied, an invisible hit layer is drawn
    * over the same geometry so clicking reports the object's stable id.
    */
-  onPickObject?: (id: string) => void;
+  onPickObject?: (id: string, field?: string) => void;
+  /**
+   * Fine-grained picking for the Diagram Puzzle cutter: every attached text
+   * (lengths, angle values, point letters), each angle at a shared vertex,
+   * curves and shapes get their own target. `field` names the attached text.
+   */
+  pickParts?: boolean;
   /**
    * Board zoom. The whole figure — geometry, labels and ink weight — grows or
    * shrinks by this factor while keeping its exact proportions, so zooming the
@@ -131,7 +139,7 @@ export function computeSceneViewBox(scene: GeometryScene, pad = 24) {
   return { minX, minY, maxX, maxY, W, H, pad };
 }
 
-export function GeometryDiagram({ scene, diff, large, className, explicitWidth, explicitHeight, stroke, minViewW, minViewH, presentation = false, crop = false, highlightIds, onPickObject, zoom, frameW, frameH, frameMinX, frameMinY, visibleIds }: Props) {
+export function GeometryDiagram({ scene, diff, large, className, explicitWidth, explicitHeight, stroke, minViewW, minViewH, presentation = false, crop = false, highlightIds, onPickObject, pickParts = false, zoom, frameW, frameH, frameMinX, frameMinY, visibleIds }: Props) {
   const baseStroke = stroke ?? STROKE;
   const pad = 24;
   // A supplied frame is authoritative: the caller (the live 2D canvas) already
@@ -235,8 +243,10 @@ export function GeometryDiagram({ scene, diff, large, className, explicitWidth, 
 
   const hits = useMemo(() => {
     if (!onPickObject) return null;
-    return buildHitLayer(scene, originPad, inkWeight, onPickObject);
-  }, [scene, originPad, inkWeight, onPickObject]);
+    return pickParts
+      ? buildPartHitLayer(scene, originPad, inkWeight, onPickObject)
+      : buildHitLayer(scene, originPad, inkWeight, onPickObject);
+  }, [scene, originPad, inkWeight, onPickObject, pickParts]);
 
   return (
     <svg
@@ -370,6 +380,143 @@ function buildHitLayer(
 }
 
 type GeoSegmentLike = { a: string; b: string };
+
+/** Pie-slice hit area of one angle, so two angles at one vertex stay separate. */
+function angleSectorPath(scene: GeometryScene, o: GeoAngle, pad: number, radius: number): string | null {
+  const v = pointById(scene, o.vertex);
+  const a = pointById(scene, o.a);
+  const b = pointById(scene, o.b);
+  if (!v || !a || !b) return null;
+  const start = Math.atan2(a.y - v.y, a.x - v.x);
+  let sweep = Math.atan2(b.y - v.y, b.x - v.x) - start;
+  while (sweep <= -Math.PI) sweep += 2 * Math.PI;
+  while (sweep > Math.PI) sweep -= 2 * Math.PI;
+  if (o.reflex) sweep = sweep > 0 ? sweep - 2 * Math.PI : sweep + 2 * Math.PI;
+  const cx = v.x + pad, cy = v.y + pad;
+  const x1 = cx + Math.cos(start) * radius, y1 = cy + Math.sin(start) * radius;
+  const x2 = cx + Math.cos(start + sweep) * radius, y2 = cy + Math.sin(start + sweep) * radius;
+  const large = Math.abs(sweep) > Math.PI ? 1 : 0;
+  return `M ${cx} ${cy} L ${x1} ${y1} A ${radius} ${radius} 0 ${large} ${sweep > 0 ? 1 : 0} ${x2} ${y2} Z`;
+}
+
+/**
+ * Hit layer for cutting a diagram into puzzle pieces. Order matters: later
+ * targets sit on top, so small things (points, letters, lengths) always win
+ * over the large areas around them, and a line wins over the angle wedge or
+ * label box it passes through. That is what makes a short north line at a
+ * vertex, a right-angle mark beside a bearing arc, or a length chip cuttable.
+ */
+function buildPartHitLayer(
+  scene: GeometryScene,
+  pad: number,
+  ink: number,
+  onPick: (id: string, field?: string) => void,
+): React.ReactNode[] {
+  const out: React.ReactNode[] = [];
+  const grab = Math.max(6, ink * 6);
+  const common = (id: string, field?: string) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      e.stopPropagation();
+      onPick(id, field);
+    },
+    style: { pointerEvents: "all" as const, cursor: "pointer" },
+  });
+  const textBox = (key: string, x: number, y: number, text: string, size: number, id: string, field?: string) => {
+    const w = Math.max(16, text.length * size * 0.62) + 8;
+    const h = size + 10;
+    out.push(<rect key={key} x={x + pad - w / 2} y={y + pad - size * 0.35 - h / 2} width={w} height={h}
+      fill="transparent" stroke="none" {...common(id, field)} />);
+  };
+  const layer = (o: GeoObject): number => {
+    switch (o.type) {
+      case "region": return 0;
+      case "polygon": return 1;
+      case "circle": case "arc": case "curve": return 2;
+      case "angle": return 3;
+      case "label": return 4;
+      case "segment": case "line": case "ray": return 5;
+      default: return 7; // points
+    }
+  };
+  const ordered = [...scene.objects].sort((a, b) => layer(a) - layer(b));
+  const texts: React.ReactNode[] = [];
+  for (const o of ordered) {
+    switch (o.type) {
+      case "region": {
+        const path = regionEdgesToPath(scene, o.boundary, o.edges, pad);
+        if (path) out.push(<path key={`hit-${o.id}`} d={path} fill="transparent" stroke="none" {...common(o.id)} />);
+        break;
+      }
+      case "polygon": {
+        const pts = o.points.map((id) => pointById(scene, id)).filter((p): p is GeoPoint => !!p);
+        if (pts.length < 2) break;
+        out.push(<polygon key={`hit-${o.id}`} points={pts.map((p) => `${p.x + pad},${p.y + pad}`).join(" ")}
+          fill="transparent" stroke="transparent" strokeWidth={grab * 1.6} {...common(o.id)} />);
+        break;
+      }
+      case "circle":
+      case "arc": {
+        const c = pointById(scene, o.center);
+        if (!c || !(o.r > 0)) break;
+        out.push(<circle key={`hit-${o.id}`} cx={c.x + pad} cy={c.y + pad} r={o.r}
+          fill="none" stroke="transparent" strokeWidth={grab * 1.6} {...common(o.id)} />);
+        break;
+      }
+      case "curve": {
+        const ids = o.a && o.mid && o.b ? [o.a, o.mid, o.b] : o.points ?? [];
+        const pts = ids.map((id) => pointById(scene, id)).filter((p): p is GeoPoint => !!p);
+        if (pts.length < 2) break;
+        let d: string;
+        if (o.a && o.mid && o.b && pts.length === 3) {
+          const [pa, pm, pb] = pts;
+          d = `M ${pa.x + pad} ${pa.y + pad} Q ${2 * pm.x - (pa.x + pb.x) / 2 + pad} ${2 * pm.y - (pa.y + pb.y) / 2 + pad} ${pb.x + pad} ${pb.y + pad}`;
+        } else {
+          d = catmullRomPath(pts.map((p) => ({ x: p.x + pad, y: p.y + pad })));
+        }
+        out.push(<path key={`hit-${o.id}`} d={d} fill="none" stroke="transparent" strokeWidth={grab * 1.6}
+          strokeLinecap="round" {...common(o.id)} />);
+        break;
+      }
+      case "angle": {
+        const d = angleSectorPath(scene, o, pad, (o.arcRadius ?? 18) + grab);
+        if (d) out.push(<path key={`hit-${o.id}`} d={d} fill="transparent" stroke="none" {...common(o.id)} />);
+        break;
+      }
+      case "label": {
+        if (!o.text?.trim()) break;
+        textBox(`hit-${o.id}`, o.x, o.y, o.text, o.fontSize ?? 13, o.id);
+        break;
+      }
+      case "segment":
+      case "line":
+      case "ray": {
+        const a = pointById(scene, o.a);
+        const b = pointById(scene, o.b);
+        if (!a || !b) break;
+        out.push(<line key={`hit-${o.id}`} x1={a.x + pad} y1={a.y + pad} x2={b.x + pad} y2={b.y + pad}
+          stroke="transparent" strokeWidth={grab * 1.6} strokeLinecap="butt" {...common(o.id)} />);
+        break;
+      }
+      case "point": {
+        if (o.hidden) break;
+        out.push(<circle key={`hit-${o.id}`} cx={o.x + pad} cy={o.y + pad} r={Math.max(grab, (o.size ?? 2.6) + grab * 0.8)}
+          fill="transparent" stroke="none" {...common(o.id)} />);
+        break;
+      }
+    }
+    // Attached text sits above every shape so it can always be cut alone.
+    const before = out.length;
+    for (const part of attachedTextParts(scene, o)) {
+      textBox(`hit-${o.id}-${part.field}`, part.x, part.y, part.text, part.fontSize, o.id, part.field);
+    }
+    texts.push(...out.splice(before));
+  }
+  const points = out.filter((node) => {
+    const key = (node as React.ReactElement).key as string;
+    return scene.objects.some((o) => o.type === "point" && key === `hit-${o.id}`);
+  });
+  return [...out.filter((node) => !points.includes(node)), ...texts, ...points];
+}
 
 function rank(type: string): number {
   if (type === "region") return 0;
