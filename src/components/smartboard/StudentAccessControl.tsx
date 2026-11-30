@@ -2,6 +2,7 @@
 // can see this class board live. Mirrors classes.smartboard_visibility, which
 // is the gate StudentSmartBoardPage uses before rendering the live mirror.
 
+import { CLASS_CONTROL_TOP } from "@/lib/smartboard/classControlLayout";
 import { useTableChanges } from "@/lib/stability/useTableChanges";
 import { useCallback, useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
@@ -84,7 +85,7 @@ const StudentAccessControl = ({
   const on = visibility === "student_access_enabled";
 
   return (
-    <div data-sb-chrome className="fixed z-40" style={{ left: 12, top: "calc(50% - 36px)" }}>
+    <div data-sb-chrome data-testid="class-student-access-control" className="fixed z-40" style={{ left: 12, top: CLASS_CONTROL_TOP.studentAccess }}>
       <button
         onClick={toggle}
         aria-label={on ? "Students can see this board" : "Teacher only"}

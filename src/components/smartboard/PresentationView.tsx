@@ -1790,13 +1790,21 @@ const PresentationView = ({
     // author) must not move the teacher's lesson, numbers or Next.
     if (isTeacher && !(incoming.author && incoming.author === penHolderRef.current)) return;
     applyingRemoteRef.current = true;
-    if (typeof incoming.beatCursor === "number") setBeatCursor(incoming.beatCursor);
     if (incoming.bandExtra) setBandExtra(incoming.bandExtra);
     if (incoming.freeLines) setFreeLines(incoming.freeLines as FreeLineMap);
     if (incoming.lineOffsets) setLineOffsets(incoming.lineOffsets);
     if (incoming.smartLines) setSmartLines(incoming.smartLines as SmartLine[]);
     if (incoming.boxes) setBoxes(incoming.boxes as MagnetBox[]);
     if (incoming.sensor) setSensor(incoming.sensor);
+    // NAVIGATION BELONGS TO THE TEACHER. The pen holder may write on the
+    // teacher's board, but nothing a student device sends (its section, its
+    // floating-number line, zoom or look) ever moves the teacher: Next, the
+    // section buttons and the floating numbers always answer the teacher.
+    if (isTeacher) {
+      const t = window.setTimeout(() => { applyingRemoteRef.current = false; }, 0);
+      return () => window.clearTimeout(t);
+    }
+    if (typeof incoming.beatCursor === "number") setBeatCursor(incoming.beatCursor);
     if (typeof incoming.zoom === "number") setZoom(incoming.zoom);
     if (incoming.surface) setSurface(incoming.surface as Surface);
     if (incoming.profileId) setProfileId(incoming.profileId as WritingProfileId);
@@ -9086,8 +9094,10 @@ const PresentationView = ({
           left: 12,
           top: "50%",
           transform: "translateY(-50%)",
-          opacity: touchLayout || leftToolsVisible ? 1 : 0,
-          pointerEvents: touchLayout || leftToolsVisible ? "auto" : "none",
+          // In a live class the teacher's navigation is always on screen and
+          // always takes the first tap (no hover-to-reveal on a smartboard).
+          opacity: touchLayout || leftToolsVisible || (syncEnabled && isTeacher) ? 1 : 0,
+          pointerEvents: touchLayout || leftToolsVisible || (syncEnabled && isTeacher) ? "auto" : "none",
         }}
         onPointerMove={revealLeftTools}
       >

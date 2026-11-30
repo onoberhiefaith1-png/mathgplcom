@@ -2,6 +2,7 @@
 // student at a time. Teacher always retains control. Selecting a new student
 // instantly revokes the previous one's editing rights.
 
+import { CLASS_CONTROL_TOP } from "@/lib/smartboard/classControlLayout";
 import { useTableChanges } from "@/lib/stability/useTableChanges";
 import { useCallback, useEffect, useState } from "react";
 import { Users, Check } from "lucide-react";
@@ -59,7 +60,9 @@ const ActiveStudentControl = ({
   const activeName = members.find((m) => m.user_id === activeStudentId)?.display_name;
 
   return (
-    <div data-sb-chrome className="fixed z-40" style={{ left: 12, top: "calc(50% - 92px)" }}>
+    // Sits ABOVE the board's left rail (Undo, Redo, Previous, Next: 50% ± 92px).
+    // It used to sit on top of that rail in a class and swallowed its taps.
+    <div data-sb-chrome data-testid="class-student-edit-control" className="fixed z-40" style={{ left: 12, top: CLASS_CONTROL_TOP.studentEdit }}>
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="Student Can Edit"
@@ -82,7 +85,7 @@ const ActiveStudentControl = ({
 
       {open && (
         <div
-          className="absolute left-0 top-12 w-60 rounded-xl border p-2 text-sm"
+          className="absolute left-14 top-0 w-60 rounded-xl border p-2 text-sm"
           style={{ background: chromeBg, color: chromeFg, borderColor: chromeBorder, backdropFilter: "blur(12px)" }}
         >
           <div className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-70">

@@ -25,6 +25,15 @@ const pause = async () => act(async () => { await new Promise((r) => setTimeout(
 const buttons = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(`button[aria-label="${label}"]`)];
 const canGoBack = () => buttons("Previous section").some((b) => !b.disabled);
 
+describe("class controls never cover the teacher's navigation rail", () => {
+  it("both class controls sit fully above the rail", async () => {
+    const { classControlSpans } = await import("@/lib/smartboard/classControlLayout");
+    const { rail, studentEdit, studentAccess } = classControlSpans();
+    for (const span of [studentEdit, studentAccess]) expect(span[1]).toBeLessThan(rail[0]);
+    expect(studentEdit[1]).toBeLessThanOrEqual(studentAccess[0]);
+  });
+});
+
 describe("class notes on the class smartboard (teacher)", () => {
   afterEach(async () => { await dom.cleanup(); vi.restoreAllMocks(); });
 
@@ -55,11 +64,27 @@ describe("class notes on the class smartboard (teacher)", () => {
       expect(canGoBack(), `board from "${author}" ignored`).toBe(true);
     }
 
-    // The student holding the pen does move the shared board.
+    // Students present and one holds the pen: their frames still never move
+    // the teacher's section, and Next / Previous keep answering the teacher.
     sync.activeStudentId = "pen";
-    sync.incoming = { v: 1, author: "pen", ts: Date.now(), beatCursor: 0, sourceNotebookId: "nb-1" };
-    await dom.render(view());
+    for (let i = 0; i < 3; i++) {
+      sync.incoming = { v: 1, author: "pen", ts: Date.now() + i, beatCursor: 0, activeLineIdx: 0, lineEngaged: false, sourceNotebookId: "nb-1" };
+      await dom.render(view());
+      await pause();
+      expect(canGoBack(), "pen holder never moves the teacher's section").toBe(true);
+    }
+    const prev = buttons("Previous section").find((b) => !b.disabled)!;
+    await act(async () => prev.click());
     await pause();
     expect(canGoBack()).toBe(false);
+    const again = buttons("Next section").find((b) => !b.disabled)!;
+    await act(async () => again.click());
+    await pause();
+    expect(canGoBack()).toBe(true);
+
+    // The left rail (Undo/Redo/Previous/Next) is always tappable in a class.
+    const rail = buttons("Next section").map((b) => b.parentElement as HTMLElement).find((el) => el.style.pointerEvents);
+    expect(rail?.style.pointerEvents).toBe("auto");
+    expect(rail?.style.opacity).toBe("1");
   }, 20_000);
 });
