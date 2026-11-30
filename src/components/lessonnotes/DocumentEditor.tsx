@@ -3980,7 +3980,9 @@ function DocumentEditorInner({
       range.from < endpoint.at && range.to > endpoint.from &&
       (action === "fix" || endpoint.kind === action));
     if (matches.length === 1) {
-      toast({ title: "Assign is available", description: "The floating control follows the question or its completed solution." });
+      toast({ title: "Assign is available", description: matches[0]!.kind === "mcq"
+        ? "Assign is under the options, after the correct answer."
+        : "Assign is at the top of the Solution, right after Floating." });
       closeAiEdit();
       return true;
     }

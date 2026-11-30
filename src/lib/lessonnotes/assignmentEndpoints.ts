@@ -31,6 +31,21 @@ export type AssignmentEndpoint = {
 };
 
 export function assignmentEndpoints(doc: PMNode): AssignmentEndpoint[] {
+  return assignmentLayout(doc).endpoints;
+}
+
+/**
+ * Where each question's Assign lives (the original design):
+ * - a multiple-choice question: under the options, right after "Correct
+ *   answer is …" (an `mcq` endpoint, drawn in the document);
+ * - any other question with a Solution: in the Solution heading's control
+ *   row, right after Floating — at the TOP of the solution, never under the
+ *   working.
+ * `mcqSolutionHeadings` lists Solution headings whose question is a
+ * multiple-choice question (complete or still incomplete), so their heading
+ * row does not get a second Assign.
+ */
+export function assignmentLayout(doc: PMNode): { endpoints: AssignmentEndpoint[]; mcqSolutionHeadings: Set<number> } {
   type Row = { node: PMNode; pos: number; kind: string | undefined };
   type Section = { heading: Row; body: Row[]; owner?: string };
   const sections: Section[] = [];
@@ -145,6 +160,7 @@ export function assignmentEndpoints(doc: PMNode): AssignmentEndpoint[] {
 
   let previousQuestion: Section | undefined;
   const worked = new Map<Section, AssignmentEndpoint>();
+  const mcqSolutionHeadings = new Set<number>();
   for (const section of sections) {
     if (questions.has(section.heading.kind ?? "")) {
       previousQuestion = section;
@@ -155,6 +171,7 @@ export function assignmentEndpoints(doc: PMNode): AssignmentEndpoint[] {
       continue;
     }
     const owner = section.owner ? owners.get(section.owner) : previousQuestion;
+    if (owner && (eligible.has(owner) || incomplete.has(owner))) mcqSolutionHeadings.add(section.heading.pos);
     if (!owner || eligible.has(owner)) continue;
     const content = section.body.filter((row) => text(row).trim() ||
       ["geometryDiagram", "smartGraph", "mathVisual", "mathTable", "image"].includes(row.node.type.name));
@@ -163,5 +180,17 @@ export function assignmentEndpoints(doc: PMNode): AssignmentEndpoint[] {
     worked.set(owner, { kind: "worked", at: end(last), heading: section.heading.pos,
       questionHeading: owner.heading.pos, questionText: owner.body.map(text).join("\n"), from: owner.heading.pos });
   }
-  return [...targets, ...worked.values(), ...[...incomplete].filter(([section]) => !worked.has(section)).map(([, warning]) => warning), ...looseIncomplete];
+  const endpoints = [...targets, ...worked.values(), ...[...incomplete].filter(([section]) => !worked.has(section)).map(([, warning]) => warning), ...looseIncomplete];
+  return { endpoints, mcqSolutionHeadings };
+}
+
+/** Assign belongs in this Solution heading's row (beside Floating). */
+export function solutionHeadingHasAssign(layout: { mcqSolutionHeadings: Set<number> }, headingPos: number): boolean {
+  return !layout.mcqSolutionHeadings.has(headingPos);
+}
+
+/** Which endpoints are drawn inside the document: only the multiple-choice
+ *  ones (and their warning). A worked solution's Assign is in its heading. */
+export function documentAssignEndpoints(endpoints: AssignmentEndpoint[]): AssignmentEndpoint[] {
+  return endpoints.filter((endpoint) => endpoint.kind !== "worked");
 }

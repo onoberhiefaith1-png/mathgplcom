@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "@/lib/router-compat";
 import { AiPopover, type AiGenerateOptions } from "../AiPopover";
 import type { MaterialFile, StageId, TeacherContext } from "@/lib/lessonnotes/ai/pipeline/types";
-import { assignmentEndpoints, type AssignmentEndpoint } from "@/lib/lessonnotes/assignmentEndpoints";
+import { assignmentEndpoints, assignmentLayout, documentAssignEndpoints, solutionHeadingHasAssign, type AssignmentEndpoint } from "@/lib/lessonnotes/assignmentEndpoints";
 import { requestAssign, subscribeAssignRequest } from "@/lib/lessonnotes/assignTrigger";
 import { setPendingForcedMcq } from "@/lib/academia/mcq/assignLessonMcq";
 import { AssignDialog } from "../AssignDialog";
@@ -99,6 +99,18 @@ function SectionHeadingView(props: NodeViewProps) {
     const position = getPos();
     return typeof position === "number" ? ASSIGN_ENDPOINTS.getState(editor.state)?.byHeading.get(position) : undefined;
   }, [editor, getPos]);
+  const readHeadingAssign = useCallback(() => {
+    const position = typeof getPos === "function" ? getPos() : undefined;
+    const state = ASSIGN_ENDPOINTS.getState(editor.state);
+    return typeof position === "number" && (!state || solutionHeadingHasAssign(state, position));
+  }, [editor, getPos]);
+  const [headingAssign, setHeadingAssign] = useState(readHeadingAssign);
+  useEffect(() => {
+    const refresh = () => setHeadingAssign(readHeadingAssign());
+    refresh();
+    editor.on("transaction", refresh);
+    return () => { editor.off("transaction", refresh); };
+  }, [editor, readHeadingAssign]);
   useEffect(() => subscribeAssignRequest((request) => {
     const position = getPos();
     if (typeof position === "number" && request.endpoint.heading === position) setAssignOpen(true);
@@ -715,6 +727,25 @@ function SectionHeadingView(props: NodeViewProps) {
               {openingFloating ? "Opening Floating…" : "Floating"}
             </button>
           )}
+          {/* ASSIGN — the gateway that makes this solution interactive
+              (students, Floating Numbers). It sits right after Floating at the
+              top of every Solution, derived at render time, so notes made by
+              Co-Pilot or AI Edit (which carry no Assign marker) get it too.
+              A multiple-choice question's Assign is under its options, after
+              "Correct answer is …", instead. */}
+          {notebookId && kind === "solution" && !mcqAnswerRow && headingAssign && (
+            <button
+              type="button"
+              data-testid="lesson-solution-assign"
+              onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
+              onClick={(event) => { event.stopPropagation(); setAssignOpen(true); }}
+              className="lesson-section-ai-trigger lesson-assign-btn inline-flex items-center gap-1 text-[10px] uppercase tracking-wider transition"
+              title="Assign this question to students"
+            >
+              <Users className="h-3 w-3" />
+              Assign
+            </button>
+          )}
           {/* Smart Card publishing is exclusive to Mathemagine Live. */}
           {notebookId && kind === "solution" && isLive && (
             <button
@@ -919,15 +950,20 @@ function buildAddAnotherPlugin() {
 
 const ASSIGN_ENDPOINTS = new PluginKey<{
   byHeading: Map<number, AssignmentEndpoint>;
+  mcqSolutionHeadings: Set<number>;
   decorations: DecorationSet;
 }>("lesson-assignment-endpoints");
 
 function buildAssignEndpointsPlugin() {
   const build = (doc: import("@tiptap/pm/model").Node) => {
-    const endpoints = assignmentEndpoints(doc);
+    const { endpoints, mcqSolutionHeadings } = assignmentLayout(doc);
     return {
       byHeading: new Map(endpoints.filter((endpoint) => endpoint.kind !== "incomplete-mcq").map((endpoint) => [endpoint.heading, endpoint])),
-      decorations: DecorationSet.create(doc, endpoints.map(({ heading, at, kind }) =>
+      mcqSolutionHeadings,
+      // Only multiple-choice Assign is drawn in the document (after "Correct
+      // answer is …"). A worked solution's Assign sits in its Solution
+      // heading row beside Floating — never under the working.
+      decorations: DecorationSet.create(doc, documentAssignEndpoints(endpoints).map(({ heading, at, kind }) =>
         Decoration.widget(at, () => {
           const element = document.createElement("span");
           element.className = "lesson-assignment-end print:hidden";
