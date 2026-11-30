@@ -302,7 +302,7 @@ export type Database = {
           score: number
           session_id: string
           status: string
-          tier: string
+          tier: string | null
           updated_at: string
           user_id: string
         }
@@ -318,7 +318,7 @@ export type Database = {
           score?: number
           session_id: string
           status?: string
-          tier?: string
+          tier?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -334,7 +334,7 @@ export type Database = {
           score?: number
           session_id?: string
           status?: string
-          tier?: string
+          tier?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -401,6 +401,7 @@ export type Database = {
           mode: string
           score: number
           session_id: string
+          tier: string | null
         }
         Insert: {
           activity_id: string
@@ -412,6 +413,7 @@ export type Database = {
           mode: string
           score?: number
           session_id: string
+          tier?: string | null
         }
         Update: {
           activity_id?: string
@@ -423,6 +425,7 @@ export type Database = {
           mode?: string
           score?: number
           session_id?: string
+          tier?: string | null
         }
         Relationships: [
           {
@@ -440,6 +443,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      academia_drill_trails: {
+        Row: {
+          academia_id: string | null
+          class_id: string | null
+          session_id: string | null
+          subject_id: string | null
+          subtopic_id: string | null
+          topic_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          academia_id?: string | null
+          class_id?: string | null
+          session_id?: string | null
+          subject_id?: string | null
+          subtopic_id?: string | null
+          topic_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          academia_id?: string | null
+          class_id?: string | null
+          session_id?: string | null
+          subject_id?: string | null
+          subtopic_id?: string | null
+          topic_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       academia_enrolments: {
         Row: {
@@ -12238,6 +12274,18 @@ export type Database = {
         Args: { _subject: string }
         Returns: boolean
       }
+      academia_can_duplicate_item: {
+        Args: { _created_by: string; _kind: string; _org: string }
+        Returns: boolean
+      }
+      academia_can_manage_activity: {
+        Args: { _activity: string }
+        Returns: boolean
+      }
+      academia_can_manage_session: {
+        Args: { _session: string }
+        Returns: boolean
+      }
       academia_can_view_org: { Args: { _org: string }; Returns: boolean }
       academia_cancel_session_attempt: {
         Args: { _learner?: string; _reason?: string; _session: string }
@@ -12268,6 +12316,10 @@ export type Database = {
       academia_session_teacher_assigned: {
         Args: { _learner: string; _session: string }
         Returns: boolean
+      }
+      academia_set_question_game: {
+        Args: { _activity: string; _game: string }
+        Returns: undefined
       }
       academia_subject_is_public: {
         Args: { _subject: string }
@@ -12391,6 +12443,10 @@ export type Database = {
         Returns: Json
       }
       classroom_audio_room: { Args: { _class_id: string }; Returns: string }
+      collection_insert_building_structure: {
+        Args: { _building: string; _owner: string; _t: Json }
+        Returns: undefined
+      }
       community_directory: {
         Args: { _limit?: number; _q?: string; _role?: string }
         Returns: {
@@ -12746,6 +12802,11 @@ export type Database = {
           _rows: Json
         }
         Returns: number
+      }
+      install_building_collection: { Args: { _templates: Json }; Returns: Json }
+      install_building_collection_for_owner: {
+        Args: { _owner_id: string; _templates: Json }
+        Returns: Json
       }
       invite_teacher_by_user: {
         Args: { _org_id: string; _user_id: string }
