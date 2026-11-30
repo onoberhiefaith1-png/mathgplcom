@@ -12,7 +12,11 @@ import {
   AudioBoundary,
   BoardBoundary,
 } from "@/components/smartboard/ClassroomResilience";
-import { studentBoardFollow } from "@/lib/smartboard/classroomAcademia";
+import {
+  boardRowChangesView,
+  resolveStudentBoardState,
+  sameStudentBoardState,
+} from "@/lib/smartboard/studentBoardState";
 
 type ClassBoardState = {
   name: string;
@@ -39,77 +43,63 @@ const StudentSmartBoardPage = () => {
   );
   const [className, setClassName] = useState<string>("");
   const lastLoadedRef = useRef<ClassBoardState | null>(null);
+  // Navigation identity can change on every route update; the identity check
+  // must not re-run (and re-read the class) because of it.
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+
+  // Applies a state only when it differs, so a re-read that finds the same
+  // lesson never re-renders (let alone remounts) the board.
+  const applyState = useCallback((next: ClassBoardState | null) => {
+    if (!next || sameStudentBoardState(lastLoadedRef.current, next)) return next;
+    lastLoadedRef.current = next;
+    setClassName(next.name);
+    setAccessEnabled(next.accessEnabled);
+    setActiveNotebookId(next.notebookId);
+    setFollow(next.follow);
+    return next;
+  }, []);
 
   const loadBoardState =
     useCallback(async (): Promise<ClassBoardState | null> => {
       if (!classId) return null;
-      const { data: cls, error: clsError } = await supabase
+      const cls = await supabase
         .from("classes")
         .select("name, smartboard_visibility")
         .eq("id", classId)
         .maybeSingle();
-      if (clsError) {
-        console.warn(
-          "[student-smartboard] class state load failed",
-          clsError.message,
-        );
+      if (cls.error) {
+        console.warn("[student-smartboard] class state load failed", cls.error.message);
         return lastLoadedRef.current;
       }
-      const access =
-        (cls as { smartboard_visibility?: string } | null)
-          ?.smartboard_visibility === "student_access_enabled";
-
-      const { data: state, error } = await supabase
+      const row = await supabase
         .from("class_smartboard_state")
         .select("notebook_id, state_json")
         .eq("class_id", classId)
         .maybeSingle();
-      if (error) {
-        console.warn(
-          "[student-smartboard] board state load failed",
-          error.message,
-        );
-        const next = {
-          name: cls?.name ?? "",
-          accessEnabled: access,
-          notebookId: null,
-          follow: "waiting" as const,
-        };
-        setClassName(next.name);
-        setAccessEnabled(next.accessEnabled);
-        setActiveNotebookId(null);
-        setFollow("waiting");
-        lastLoadedRef.current = next;
-        return next;
-      }
+      if (row.error) console.warn("[student-smartboard] board state load failed", row.error.message);
+      const liveId = (row.data as { notebook_id?: string | null } | null)?.notebook_id ?? null;
       // A deleted lesson note must never turn the student board into a dead
       // "Notebook not found" screen: treat it as "waiting for the teacher".
-      let liveId = state?.notebook_id ?? null;
-      if (liveId) {
-        const { data: nb } = await supabase
-          .from("notebooks")
-          .select("id")
-          .eq("id", liveId)
-          .maybeSingle();
-        if (!nb) liveId = null;
-      }
-      const follow = studentBoardFollow({
-        notebookId: liveId,
-        state: state?.state_json,
+      // Only checked when the lesson changes, and only a real "not found" counts.
+      const note = !row.error && liveId && liveId !== lastLoadedRef.current?.notebookId
+        ? await supabase.from("notebooks").select("id").eq("id", liveId).maybeSingle()
+        : undefined;
+      const next = resolveStudentBoardState(lastLoadedRef.current, {
+        cls: cls as never,
+        row: row as never,
+        note: note as never,
       });
-      const next = {
-        name: cls?.name ?? "",
-        accessEnabled: access,
-        notebookId: liveId,
-        follow,
-      };
-      setClassName(next.name);
-      setAccessEnabled(next.accessEnabled);
-      setActiveNotebookId(next.notebookId);
-      setFollow(next.follow);
-      lastLoadedRef.current = next;
-      return next;
-    }, [classId]);
+      return applyState(next);
+    }, [classId, applyState]);
+
+  // Coalesce bursts of row writes into one read.
+  const reloadTimerRef = useRef<number | undefined>(undefined);
+  const scheduleReload = useCallback(() => {
+    window.clearTimeout(reloadTimerRef.current);
+    reloadTimerRef.current = window.setTimeout(() => { void loadBoardState(); }, 250);
+  }, [loadBoardState]);
+  useEffect(() => () => window.clearTimeout(reloadTimerRef.current), []);
 
   // Identity firewall + initial state load
   useEffect(() => {
@@ -118,7 +108,7 @@ const StudentSmartBoardPage = () => {
       if (!classId) return;
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) {
-        navigate(`/auth?redirect=/student/class/${classId}/smartboard`);
+        navigateRef.current(`/auth?redirect=/student/class/${classId}/smartboard`);
         return;
       }
       const { data: cls } = await supabase
@@ -135,7 +125,7 @@ const StudentSmartBoardPage = () => {
         .eq("user_id", userData.user.id)
         .maybeSingle();
       if (!isOwner && !membership) {
-        navigate("/join");
+        navigateRef.current("/join");
         return;
       }
 
@@ -146,7 +136,7 @@ const StudentSmartBoardPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [classId, navigate, loadBoardState]);
+  }, [classId, loadBoardState]);
 
   // Follow the teacher's class-board row with one source of truth. One managed
   // subscription (replaced, never stacked) plus a visibility-aware safety poll
@@ -164,8 +154,12 @@ const StudentSmartBoardPage = () => {
             table: "class_smartboard_state",
             filter: `class_id=eq.${classId}`,
           },
-          () => {
-            void loadBoardState();
+          (payload: { new?: { notebook_id?: string | null; state_json?: unknown } | null }) => {
+            // The teacher's board writes this row about once a second. Only a
+            // change of lesson or surface needs a re-read; the live board
+            // itself arrives over the sync channel inside PresentationView.
+            if (!boardRowChangesView(lastLoadedRef.current, payload?.new)) return;
+            scheduleReload();
           },
         )
         .on(
@@ -177,7 +171,7 @@ const StudentSmartBoardPage = () => {
             filter: `id=eq.${classId}`,
           },
           () => {
-            void loadBoardState();
+            scheduleReload();
           },
         );
     },

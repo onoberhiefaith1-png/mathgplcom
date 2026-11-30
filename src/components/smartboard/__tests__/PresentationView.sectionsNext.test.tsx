@@ -83,6 +83,23 @@ describe("classroom Smartboard Next steps through the lesson sections", () => {
     expect(document.querySelector('[data-testid="smartboard-sections-status"]')).toBeNull();
   }, 30_000);
 
+  it("a student board survives a frame naming an unknown surface or pen (it crashed and remounted)", async () => {
+    dom = boardDom({ width: 1440, height: 900 });
+    const nb = useNotebook("nb-1") as any;
+    nb.notebook = notebookRow;
+    nb.sections = [textSection(0, "introduction", "Metric units measure length."), example(1, 3, 4)];
+    nb.structureLoaded = true;
+    const sync = useSmartboardSync({ classId: null, role: "student" }) as any;
+    sync.selfId = "student-a";
+    sync.activeStudentId = null;
+    sync.incoming = { v: 1, author: "teacher", ts: Date.now(), beatCursor: 1, sourceNotebookId: "nb-1", surface: "paper", profileId: "not-a-pen" };
+    const PresentationView = (await import("../PresentationView")).default;
+    await dom.render(<PresentationView role="student" classId="class-1" notebookId="nb-1" />);
+    await pause();
+    expect(counter(), "board applied the frame and kept rendering").toBe("2 / 3");
+    sync.incoming = null;
+  }, 30_000);
+
   it("shows a load error with Try again instead of a silent one-page lesson", async () => {
     dom = boardDom({ width: 1440, height: 900 });
     const nb = useNotebook("nb-1") as any;

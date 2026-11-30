@@ -28,18 +28,22 @@ const StudentShell = ({ children }: { children: ReactNode }) => {
     return () => mq.removeEventListener("change", on);
   }, []);
 
-  if (bp === "desktop" || wide) return <>{children}</>;
-
+  // ONE element tree for every device shape. Switching between a bare
+  // fragment and a wrapper used to unmount and remount the whole page (the
+  // live SmartBoard included) whenever the width crossed a breakpoint — on
+  // first paint, on rotation, or when a tablet's browser bars resized it.
+  const bare = bp === "desktop" || wide;
   return (
     <div
-      className="min-h-screen w-full overflow-x-hidden"
-      style={{
+      data-student-shell={bare ? "bare" : bp}
+      className={bare ? undefined : "min-h-screen w-full overflow-x-hidden"}
+      style={bare ? { display: "contents" } : {
         paddingLeft: bp === "tablet" ? 80 : 0,
         paddingBottom: bp === "phone" && !fullBleed ? "3.5rem" : 0,
       }}
     >
       {children}
-      {!fullBleed && <StudentNav />}
+      {!bare && !fullBleed ? <StudentNav /> : null}
     </div>
   );
 };

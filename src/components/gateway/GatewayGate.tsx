@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Lock } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { Link } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
@@ -48,9 +48,16 @@ const GatewayGate = ({
     },
   });
 
-  if (!ownerId) return <>{children}</>;
+  // Once the page is showing it stays mounted through background re-checks
+  // (a new owner id, a refetch): only the very first check shows a spinner.
+  const shownRef = useRef(false);
 
-  if (gate.isLoading) {
+  if (!ownerId) {
+    shownRef.current = true;
+    return <>{children}</>;
+  }
+
+  if (gate.isLoading && !shownRef.current) {
     return (
       <div className="grid min-h-[40vh] place-items-center text-muted-foreground">
         <Loader2 className="h-5 w-5 animate-spin" />
@@ -58,7 +65,10 @@ const GatewayGate = ({
     );
   }
 
-  if (gate.data?.open !== false) return <>{children}</>;
+  if (gate.data?.open !== false) {
+    shownRef.current = true;
+    return <>{children}</>;
+  }
 
   return (
     <div className="grid min-h-[50vh] place-items-center px-6 py-12 text-center">

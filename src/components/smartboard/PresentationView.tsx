@@ -1819,8 +1819,10 @@ const PresentationView = ({
     }
     if (typeof incoming.beatCursor === "number") setBeatCursor(incoming.beatCursor);
     if (typeof incoming.zoom === "number") setZoom(incoming.zoom);
-    if (incoming.surface) setSurface(incoming.surface as Surface);
-    if (incoming.profileId) setProfileId(incoming.profileId as WritingProfileId);
+    // A frame from another build may name a surface or pen this one does not
+    // know; applying it crashed the board (and its recovery remounted it).
+    if (incoming.surface === "whiteboard" || incoming.surface === "blackboard") setSurface(incoming.surface);
+    if (incoming.profileId && WRITING_PROFILES[incoming.profileId as WritingProfileId]) setProfileId(incoming.profileId as WritingProfileId);
     if (incoming.inkColorId) setInkColorId(incoming.inkColorId as InkColorId);
     if (incoming.placeholderColorId) setPlaceholderColorId(sanitizePlaceholderColorId(incoming.placeholderColorId));
     // SAME floating number, not a copy: the active line activates on every
@@ -5888,8 +5890,10 @@ const PresentationView = ({
     if (boardIncoming.boxes) setBoxes(boardIncoming.boxes as MagnetBox[]);
     if (boardIncoming.sensor) setSensor(boardIncoming.sensor);
     if (typeof boardIncoming.zoom === "number") setZoom(boardIncoming.zoom);
-    if (boardIncoming.surface) setSurface(boardIncoming.surface as Surface);
-    if (boardIncoming.profileId) setProfileId(boardIncoming.profileId as WritingProfileId);
+    // A frame from another build may name a surface or pen this one does not
+    // know; applying it crashed the board (and its recovery remounted it).
+    if (boardIncoming.surface === "whiteboard" || boardIncoming.surface === "blackboard") setSurface(boardIncoming.surface);
+    if (boardIncoming.profileId && WRITING_PROFILES[boardIncoming.profileId as WritingProfileId]) setProfileId(boardIncoming.profileId as WritingProfileId);
     if (boardIncoming.inkColorId) setInkColorId(boardIncoming.inkColorId as InkColorId);
     if (boardIncoming.placeholderColorId) setPlaceholderColorId(sanitizePlaceholderColorId(boardIncoming.placeholderColorId));
     if (typeof boardIncoming.activeLineIdx === "number") {

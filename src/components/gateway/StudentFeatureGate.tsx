@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ComponentType } from "react";
+import { Loader2 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useParams } from "@/lib/router-compat";
@@ -18,6 +19,16 @@ const StudentFeatureGate = ({ item, Page }: { item: GatewayItem; Page: Component
     },
     staleTime: 60_000,
   });
+
+  // Decide once, before the page mounts: rendering the page while the owner
+  // is unknown and then swapping it for the gate's spinner remounted it.
+  if (classId && owner.isLoading) {
+    return (
+      <div className="grid min-h-[40vh] place-items-center text-muted-foreground">
+        <Loader2 className="h-5 w-5 animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <GatewayGate ownerId={owner.data} item={item}>
