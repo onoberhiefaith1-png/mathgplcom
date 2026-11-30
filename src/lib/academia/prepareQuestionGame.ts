@@ -50,7 +50,7 @@ export type PrepareQuestionDeps = {
 export async function prepareAcademiaQuestionGame<T extends { subsectionId: string }>(
   activityId: string,
   gameId: string,
-  deps: PrepareQuestionDeps & { ensureGameBoards: (gameId: string, classId: string) => Promise<T[]> },
+  deps: Omit<PrepareQuestionDeps, "ensureGameBoards"> & { ensureGameBoards: (gameId: string, classId: string) => Promise<T[]> },
 ): Promise<T[]> {
   const activity = await deps.loadActivity(activityId);
   if (!activity || activity.kind !== "question" || !gameId) {

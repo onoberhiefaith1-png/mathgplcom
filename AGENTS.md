@@ -29,3 +29,5 @@
 - Assigning a question copies it into its target (Game, Assignment, Adventure bar, Academia); deleting or editing the lesson note never changes assigned copies, so play keeps working without the note.
 - The integrity self-check (src/lib/integrity/checks.ts) must exclude *.server.*, *.functions.* and server/ files from its raw source glob; the build refuses server-only code in the browser bundle.
 - Search Console onboarding uses the root's server-rendered verification metadata and a minimal static public-root sitemap; keep account verification tags intact so ownership survives releases.
+- Properties Panel layout effects depend on registration presence, not editor-node identity; republishing controls must not resize the diagram and feed back into registration.
+- Tiptap menu options and visibility callbacks must be referentially stable; menu option updates dispatch transactions, so fresh render-time values can loop with selection/editor subscribers.

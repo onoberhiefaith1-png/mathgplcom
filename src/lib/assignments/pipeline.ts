@@ -262,7 +262,7 @@ export async function assignAssessmentQuestion(params: {
       archivedIds(classId),
     ]);
     if (result.error) throw result.error;
-    const rows = (result.data ?? []).filter((row) => !archived.has(row.assignment_id));
+    const rows = (result.data ?? []).filter((row) => !row.assignment_id || !archived.has(row.assignment_id));
     hit = (ref.questionKey && rows.find((row) => row.question_key === ref.questionKey)) ||
       rows.find((row) => !row.question_key && row.section_id === ref.sectionId);
   }

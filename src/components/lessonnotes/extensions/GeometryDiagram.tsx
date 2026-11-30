@@ -40,6 +40,7 @@ import {
   type DiagramQuestionContext,
 } from "@/lib/geometry/map/solutionText";
 import { useRegisterAssetEditor } from "@/hooks/useAssetSelection";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useRegisterAssetSnapshot } from "@/hooks/useAssetSnapshot";
 import { cn } from "@/lib/utils";
 import { splitPageGeometryScene } from "@/lib/geometry/presentation";
@@ -648,8 +649,13 @@ function LiveEditor({
 
   // The active history: the document's when hosted in a lesson note, else the
   // panel's own private stack (other hosts keep their current behaviour).
-  const doUndo = docHistory ? docHistory.undo : editor.doUndo;
-  const doRedo = docHistory ? docHistory.redo : editor.doRedo;
+  // Tiptap refreshes node-view callbacks on document transactions. Keep the
+  // registered controls stable, but invoke the latest document handlers.
+  const doUndo = useLatestCallback(() => docHistory ? docHistory.undo() : editor.doUndo());
+  const doRedo = useLatestCallback(() => docHistory ? docHistory.redo() : editor.doRedo());
+  const deleteDiagram = useLatestCallback(() => onDeleteDiagram?.());
+  const openProperties = useLatestCallback(() => onOpenMap?.());
+  const canDeleteDiagram = !!onDeleteDiagram;
   const canUndo = docHistory ? docHistory.canUndo : editor.canUndo;
   const canRedo = docHistory ? docHistory.canRedo : editor.canRedo;
 
@@ -700,11 +706,11 @@ function LiveEditor({
         onRedo={doRedo}
         canUndo={canUndo}
         canRedo={canRedo}
-        onDeleteDiagram={onDeleteDiagram}
-        onOpenProperties={() => onOpenMap?.()}
+        onDeleteDiagram={canDeleteDiagram ? deleteDiagram : undefined}
+        onOpenProperties={openProperties}
       />
     </div>
-  ), [editor.scene, editor.selectedObjects, editor.selectedIds, editor.selectionKind, editor.pendingIds, editor.commit, selectItem, canUndo, canRedo, doUndo, doRedo, onDeleteDiagram]);
+  ), [editor.scene, editor.selectedObjects, editor.selectedIds, editor.selectionKind, editor.pendingIds, editor.commit, selectItem, canUndo, canRedo, doUndo, doRedo, canDeleteDiagram, deleteDiagram, openProperties]);
 
   const kindTitle = (() => {
     const k = editor.selectionKind;

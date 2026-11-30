@@ -777,7 +777,7 @@ export function applyDiagramRows(
     diagram = {
       ...current,
       kind: "diagram",
-      scene: spec.scene,
+      scene: spec.scene ?? undefined,
       text: "",
     };
     if (current.json && typeof current.json === "object") {

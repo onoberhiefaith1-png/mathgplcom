@@ -8,7 +8,7 @@
 
 import { BubbleMenu } from "@tiptap/react/menus";
 import type { Editor } from "@tiptap/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Copy, Scissors, Trash2, CopyPlus, MessageSquare, Sparkles, BookOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -40,8 +40,16 @@ interface Props {
   onMakeSession?: (snap: SelectionSnapshot) => void;
 }
 
+const BUBBLE_OPTIONS = { placement: "top" as const };
+
 export function SelectionToolbar({ editor, suppressed, onAiEdit, onMakeSession }: Props) {
   const [pill, setPill] = useState<{ top: number; left: number } | null>(null);
+  // BubbleMenu dispatches a transaction when these options change. Inline
+  // objects/functions recreated by that transaction feed back indefinitely.
+  const shouldShow = useCallback(({ editor: activeEditor, state }: { editor: Editor; state: Editor["state"] }) => {
+    if (suppressed || state.selection.empty) return false;
+    return !activeEditor.isActive("codeBlock");
+  }, [suppressed]);
   useEffect(() => {
     if (!editor) return;
     const update = () => {
@@ -55,7 +63,7 @@ export function SelectionToolbar({ editor, suppressed, onAiEdit, onMakeSession }
         const end = editor.view.coordsAtPos(Math.max(from, to - 1));
         const top = Math.min(window.innerHeight - 40, Math.max(start.bottom, end.bottom) + 6);
         const left = Math.min(window.innerWidth - 96, Math.max(8, Math.min(start.left, end.left)));
-        setPill({ top, left });
+        setPill((current) => current?.top === top && current.left === left ? current : { top, left });
       } catch {
         setPill(null);
       }
@@ -175,14 +183,8 @@ export function SelectionToolbar({ editor, suppressed, onAiEdit, onMakeSession }
     )}
     <BubbleMenu
       editor={editor}
-      options={{ placement: "top" }}
-      shouldShow={({ editor, state }) => {
-        if (suppressed) return false;
-        const { empty } = state.selection;
-        if (empty) return false;
-        if (editor.isActive("codeBlock")) return false;
-        return true;
-      }}
+      options={BUBBLE_OPTIONS}
+      shouldShow={shouldShow}
       className="z-40"
     >
       <div

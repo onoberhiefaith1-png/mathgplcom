@@ -34,6 +34,8 @@ const getServerSnapshot = () => null;
 
 function publish(next: Registration | null) {
   if (current === next) return;
+  if (current && next && current.id === next.id && current.title === next.title
+    && current.editor === next.editor && current.token === next.token) return;
   current = next;
   emit();
 }

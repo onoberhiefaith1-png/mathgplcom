@@ -23,6 +23,7 @@ export function PropertiesPanel() {
   // Phones move the whole panel into a bottom sheet — it must never occupy
   // phone screen width. Desktop/tablet keep the existing docked rail.
   const phone = useSheetPanels();
+  const hasRegistration = reg !== null;
 
   // Auto-expand the first time an asset is selected, and again whenever the
   // asset reports a *new inner selection* (a different line, label, angle …).
@@ -41,7 +42,7 @@ export function PropertiesPanel() {
   // notebook column can reserve space instead of being overlapped.
   useEffect(() => {
     const root = document.documentElement;
-    if (!reg || phone) {
+    if (!hasRegistration || phone) {
       root.style.setProperty("--properties-panel-width", "0px");
       return () => root.style.setProperty("--properties-panel-width", "0px");
     }
@@ -52,7 +53,9 @@ export function PropertiesPanel() {
     }
 
     return () => root.style.setProperty("--properties-panel-width", "0px");
-  }, [reg, expanded, phone]);
+  // Editor content updates must not reset the width to zero and restore it:
+  // that resizes the diagram, which publishes another editor and loops.
+  }, [hasRegistration, expanded, phone]);
 
   if (!reg || typeof document === "undefined") return null;
 
