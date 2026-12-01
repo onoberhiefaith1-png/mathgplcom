@@ -1,5 +1,6 @@
 // ⋯ → View Questions: every multiple-choice paper assigned to one Subject.
 import { useState } from "react";
+import { goBack } from "@/lib/nav/navEngine";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useRouter } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, CheckCircle2, FileText, Loader2, Plus, Trash2 } from "lucide-react";
@@ -31,7 +32,7 @@ export default function SubjectQuestionsPage() {
   return (
     <div className="mm-app mm-light min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
-        <button type="button" onClick={() => router.history.back()} className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+        <button type="button" data-nav-back onClick={() => goBack()} className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" /> Back
         </button>
         <header className="mb-6 flex flex-wrap items-end justify-between gap-3">

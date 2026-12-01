@@ -10,6 +10,7 @@ import { normalizeInlineMcqDocument } from "@/lib/lessonnotes/normalizeInlineMcq
 // `subsectionId` (written by persistGeneratedExample), we also render a faint
 // "Floating numbers" chip that opens the existing FloatingNumbers workspace.
 
+import { captureNotePosition, noteStorageKey, saveNotePosition } from "@/lib/lessonnotes/notePosition";
 import { lessonAiLeafText } from "@/lib/lessonnotes/ai/selectionReplacement";
 import Heading from "@tiptap/extension-heading";
 import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent, type NodeViewProps } from "@tiptap/react";
@@ -620,6 +621,14 @@ function SectionHeadingView(props: NodeViewProps) {
   }, [editor, getPos]);
 
 
+  /** Coming back from Floating opens the note on THIS question. */
+  const rememberThisQuestion = () => {
+    const wrapper = wrapperRef.current as HTMLElement | null;
+    const scroller = wrapper?.closest<HTMLElement>("[data-note-scroll]");
+    const key = scroller ? noteStorageKey(scroller) : null;
+    if (wrapper && scroller && key) saveNotePosition(key, captureNotePosition(scroller, wrapper));
+  };
+
   return (
     <NodeViewWrapper
       className="section-heading-wrapper group relative"
@@ -695,6 +704,7 @@ function SectionHeadingView(props: NodeViewProps) {
                     return { target, question };
                   }, controller.signal).then(({ target, question }) => {
                     if (controller.signal.aborted) return;
+                    rememberThisQuestion();
                     navigate(`/lesson-notes/${notebookId}/floating-prep/${target}`, {
                       state: {
                         solutionText: question?.solution ?? computeSection()?.sectionText,

@@ -71,7 +71,7 @@ const SmartCardEditorPage = () => {
     (async () => {
       if (!cardId) return;
       const row = await loadSmartCard(cardId);
-      if (!row) { navigate("/live"); return; }
+      if (!row) { navigate("/live", { replace: true }); return; }
       setCard(row);
       setTitle(row.title);
       setPres(row.presentation);

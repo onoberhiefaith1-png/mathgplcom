@@ -7,6 +7,7 @@
  * Real session names as tabs, and a remembered carousel position per person.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { goBack } from "@/lib/nav/navEngine";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "@/lib/router-compat";
 import {
@@ -292,7 +293,7 @@ const SessionBody = ({ ctx, academiaId, academiaSettled, queryKey }: { ctx: Ctx;
     <>
       {/* Trail */}
       <nav className="mb-4 flex flex-wrap items-center gap-1.5 rounded-full border border-border bg-card/70 px-4 py-2 text-sm text-muted-foreground">
-        <button type="button" onClick={() => (window.history.length > 1 ? window.history.back() : window.location.assign(academiaHref))}
+        <button type="button" data-nav-back onClick={() => goBack(academiaHref)}
           className="mr-2 inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm font-medium text-foreground hover:border-primary/60 hover:text-primary">
           <ArrowLeft className="h-4 w-4" /> Back
         </button>

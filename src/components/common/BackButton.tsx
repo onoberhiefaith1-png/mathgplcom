@@ -31,6 +31,7 @@ export const BackButton = ({
   return (
     <button
       type="button"
+      data-nav-back
       onClick={() => {
         onClick?.();
         goBack(fallback);

@@ -1,4 +1,5 @@
 import { Link, useRouter } from "@tanstack/react-router";
+import { goBack } from "@/lib/nav/navEngine";
 import { ArrowLeft, Clapperboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -19,10 +20,8 @@ export function SiteNav() {
           variant="ghost"
           size="sm"
           className="shrink-0 px-2"
-          onClick={() => {
-            if (typeof window !== "undefined" && window.history.length > 1) router.history.back();
-            else void router.navigate({ to: "/course-edit" });
-          }}
+          data-nav-back
+          onClick={() => goBack("/course-edit")}
         >
           <ArrowLeft className="size-4 sm:mr-1.5" />
           <span className="hidden sm:inline">Back</span>

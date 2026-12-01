@@ -35,7 +35,7 @@ const SmartCardGameSetupPage = () => {
     (async () => {
       if (!cardId) return;
       const [row, gs] = await Promise.all([loadSmartCard(cardId), listPublishableGames()]);
-      if (!row) { navigate("/live"); return; }
+      if (!row) { navigate("/live", { replace: true }); return; }
       setCard(row);
       setGames(gs);
       setGameId(row.game_id ?? null);

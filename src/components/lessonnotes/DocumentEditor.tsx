@@ -9,6 +9,7 @@ import { isMcqAnswerLabel, parseInlineMcq } from "@/lib/lessonnotes/inlineMcq";
 //  • Per-section ✨ button      → generates ONE section, scoped to that heading
 // Both reuse the existing notebook-ai edge function (modes: generate, floating).
 
+import { useNotePosition } from "@/hooks/useNotePosition";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { structuredSelectionReplacement } from "@/lib/lessonnotes/ai/selectionReplacement";
 import { PRESERVE_REFUSAL } from "../../../supabase/functions/notebook-ai/preserveContentVerifier.ts";
@@ -842,6 +843,8 @@ function DocumentEditorInner({
   }, [notebookContext?.subject, notebookContext?.topic, notebookContext?.subtopic, notebookContext?.subtopicId, aiCtx]);
 
   const nbIdRef = useRef(notebookId);
+  // Coming back from Floating (or anywhere) opens the note on the same question.
+  const noteScrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => { nbIdRef.current = notebookId; }, [notebookId]);
 
   /** Tag the FIRST `mathBlock` between [from, to] with a subsectionId so the
@@ -2588,6 +2591,8 @@ function DocumentEditorInner({
   }, [editor, geometryMode, handleGeometryPaperClick, findGeometryAtDomPoint, insertGeometryAtPoint, selectGeometryAt, replayClickOnLiveCanvas]);
 
 
+
+  useNotePosition(noteScrollRef, storageId, !!editor && !!documentJson);
 
   // Push external doc updates only when editor isn't focused.
   useEffect(() => {
@@ -4847,7 +4852,7 @@ function DocumentEditorInner({
           transition: "padding-right 160ms ease",
         }}
       >
-        <div className="min-w-0 min-h-0 flex-1 overflow-auto overscroll-contain bg-[hsl(220_15%_94%)]">
+        <div ref={noteScrollRef} data-note-scroll={storageId ?? ""} className="min-w-0 min-h-0 flex-1 overflow-auto overscroll-contain bg-[hsl(220_15%_94%)]">
           <PageFrame size={paperSize} style={paperStyle} zoom={zoom} extraMm={pageExtraMm} sheetRef={sheetElRef}>
             <div
               ref={paperLayerRef}

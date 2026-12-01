@@ -51,7 +51,7 @@ const SmartCardGameDashboardPage = () => {
     (async () => {
       if (!cardId) return;
       const row = await loadSmartCard(cardId);
-      if (!row) { navigate("/live"); return; }
+      if (!row) { navigate("/live", { replace: true }); return; }
       setCard(row);
       if (row.game_id) {
         const { data: g } = await supabase

@@ -1,4 +1,5 @@
 import SubjectMenu from "@/components/academia/mcq/SubjectMenu";
+import { goBack } from "@/lib/nav/navEngine";
 import { useMemo, useState } from "react";
 import PerformanceTabs from "@/components/academia/PerformanceTabs";
 import { practiceMarks, performanceExplanation, performanceScore, PERFORMANCE_LABEL, type PerformanceView } from "@/lib/academia/evaluationScore";
@@ -130,7 +131,7 @@ const StudentAcademiaView = ({ syncUrl = false }: { syncUrl?: boolean }) => {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" onClick={() => window.history.back()}
+        <button type="button" data-nav-back onClick={() => goBack()}
           className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:border-primary/60 hover:text-primary md:min-h-0">
           <ArrowLeft className="h-4 w-4" /> Back
         </button>

@@ -34,6 +34,7 @@ import ChatGptLiveLink from "@/components/chatgpt/ChatGptLiveLink";
 
 
 import { NavHistoryProvider } from "@/lib/nav/NavHistory";
+import GlobalBackButton from "@/components/common/GlobalBackButton";
 import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { LanguageProvider } from "@/lib/i18n/LanguageProvider";
 import { AppearanceProvider } from "@/lib/theme/AppearanceProvider";
@@ -254,6 +255,7 @@ function RootComponent() {
                     <Outlet />
                   </AuraDock>
                   <AppThemeFallback />
+                  <GlobalBackButton />
                   <QuickActionBar />
                   <MathGPLTutor />
                   <ChatGptLiveLink />

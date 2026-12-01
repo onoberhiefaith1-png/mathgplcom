@@ -41,6 +41,7 @@ import LearningPreferences from "@/components/academia/LearningPreferences";
 import { useDefaultTier } from "@/hooks/useDefaultTier";
 import { TIERS, TIER_LABEL, isTier, normalizeTier, sessionTierVideoUrl, tierBatch, type AcademiaTier } from "@/lib/academia/tiers";
 import { PRACTICE_THUMB_BUTTON } from "@/lib/ui/thumbTargets";
+import { popView, pushView } from "@/lib/nav/viewTrail";
 
 type MmPalette = "ocean" | "sunset" | "forest";
 const MM_PALETTES: { id: MmPalette; label: string; swatch: string }[] = [
@@ -64,6 +65,28 @@ type View =
   | { k: "school"; school: PackSchool }
   | { k: "session"; school: PackSchool; session: PackSession; trail: string }
   | { k: "activity"; school: PackSchool; session: PackSession; trail: string; activity: PackActivity; mode: "practice" | "play" };
+
+/** One identity per view: revisiting it is the same step, not a new one. */
+export const appViewKey = (v: View): string => {
+  switch (v.k) {
+    case "papers": return `papers:${v.subject.id}`;
+    case "paper": return `paper:${v.paper.id}`;
+    case "review": return `review:${(v.attempt as { id?: string }).id ?? ""}`;
+    case "school": return `school:${v.school.id}`;
+    case "session": return `session:${v.session.id}`;
+    case "activity": return `activity:${v.activity.id}:${v.mode}`;
+    default: return v.k;
+  }
+};
+
+/** The view above one opened with nothing behind it. */
+const appParentView = (v: View): View | null =>
+  v.k === "home" ? null
+    : v.k === "activity" ? { k: "session", school: v.school, session: v.session, trail: v.trail }
+      : v.k === "session" ? { k: "school", school: v.school }
+        : v.k === "review" ? { k: "history" }
+          : v.k === "paper" ? { k: "papers", subject: v.subject }
+            : { k: "home" };
 
 type InstallEvent = Event & { prompt: () => Promise<void> };
 
@@ -123,7 +146,13 @@ export default function AcademiaApp() {
   const [online, setOnline] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [q, setQ] = useState("");
-  const [view, setView] = useState<View>({ k: "home" });
+  // The views the learner opened, in order: Back retraces them to Home.
+  const [viewTrail, setViewTrail] = useState<View[]>([{ k: "home" }]);
+  const view = viewTrail[viewTrail.length - 1];
+  const setView = useCallback((next: View | ((current: View) => View)) => {
+    setViewTrail((trail) => pushView(trail, typeof next === "function" ? next(trail[trail.length - 1]) : next, appViewKey));
+  }, []);
+  const backView = useCallback(() => setViewTrail((trail) => popView(trail, appParentView)), []);
   const [sAttempts, setSAttempts] = useState<SessionAttempt[]>([]);
   const sRef = useRef<SessionAttempt[]>([]);
   const [histTab, setHistTab] = useState<"started" | "completed">("started");
@@ -434,7 +463,8 @@ export default function AcademiaApp() {
           <button
             type="button"
             aria-label="Back"
-            onClick={() => setView(view.k === "activity" ? { k: "session", school: view.school, session: view.session, trail: view.trail } : view.k === "session" ? { k: "school", school: view.school } : view.k === "review" ? { k: "history" } : view.k === "paper" ? { k: "papers", subject: view.subject } : { k: "home" })}
+            data-nav-back
+            onClick={backView}
             className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border hover:border-primary"
           >
             <ArrowLeft className="h-5 w-5" />

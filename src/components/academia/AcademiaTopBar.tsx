@@ -4,18 +4,22 @@
  * `right` holds the session tier selector, top right (next-edition §3).
  */
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "@/lib/router-compat";
+import { goBack } from "@/lib/nav/navEngine";
+import { Link } from "@/lib/router-compat";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 
 export type Crumb = { label: string; to?: string };
 
 const AcademiaTopBar = ({ back, crumbs, right }: { back?: string | null; crumbs: Crumb[]; right?: ReactNode }) => {
-  const navigate = useNavigate();
   return (
     <nav aria-label="Academia" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card/80 px-3 py-2">
       <button
         type="button"
-        onClick={() => (back ? navigate(back) : navigate(-1))}
+        data-nav-back
+        // Back walks the path the user took (never pushes a page, which made
+        // Back and the page before it bounce); `back` is only the page above
+        // when this one was opened directly.
+        onClick={() => goBack(back ?? undefined)}
         className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:border-primary/60 hover:text-primary md:min-h-0"
       >
         <ArrowLeft className="h-4 w-4" /> Back

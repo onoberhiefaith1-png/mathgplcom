@@ -37,7 +37,7 @@ const PrimeGame = () => {
   });
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch {} }, [settings]);
 
-  useEffect(() => { if (settings.difficulty !== diffFromRoute) navigate(`/games/prime/${settings.difficulty}`); /* eslint-disable-next-line */ }, [settings.difficulty]);
+  useEffect(() => { if (settings.difficulty !== diffFromRoute) navigate(`/games/prime/${settings.difficulty}`, { replace: true }); /* eslint-disable-next-line */ }, [settings.difficulty]);
 
   const diff = settings.difficulty;
 

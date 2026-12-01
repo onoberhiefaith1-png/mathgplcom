@@ -1,5 +1,6 @@
 // One multiple-choice paper: exam → results → filtered review.
 import { useEffect, useMemo, useState } from "react";
+import { goBack } from "@/lib/nav/navEngine";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, PenLine, RotateCcw, Trophy } from "lucide-react";
@@ -33,7 +34,7 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
   useEffect(()=>{if(mode.k==="exam"&&qs[idx])tracking?.onQuestion(qs[idx]!.n);},[idx,mode.k,qs,tracking]);
   if (!offline && paperQ.isLoading) return <Shell><p className="flex items-center gap-2 py-16 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Opening paper…</p></Shell>;
   if (!paper) return <Shell><p className="py-16 text-muted-foreground">This paper isn't available.</p></Shell>;
-  if (!qs.length) return <Shell><button onClick={offline?.onBack ?? (() => router.history.back())}>Back</button><p>No questions in this paper yet.</p></Shell>;
+  if (!qs.length) return <Shell><button onClick={offline?.onBack ?? (() => goBack())}>Back</button><p>No questions in this paper yet.</p></Shell>;
 
   const submit = async () => {
     const left = qs.length - Object.keys(answers).length;
@@ -50,7 +51,7 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
 
   const header = (
     <div className="mb-5 flex items-center gap-3">
-      <button type="button" onClick={() => (mode.k === "review" ? setMode({ k: "results" }) : (offline?.onBack ?? (() => router.history.back()))())} aria-label="Back"
+      <button type="button" onClick={() => (mode.k === "review" ? setMode({ k: "results" }) : (offline?.onBack ?? (() => goBack()))())} aria-label="Back"
         className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card hover:border-primary"><ArrowLeft className="h-4 w-4" /></button>
       <h1 className="min-w-0 flex-1 truncate text-lg font-bold sm:text-xl">{paper.title}</h1>
     </div>

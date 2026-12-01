@@ -229,7 +229,8 @@ const WorkspaceLayout = ({
                   type="button"
                   aria-label="Back"
                   title="Back"
-                  onClick={() => goBack("/")}
+                  data-nav-back
+                  onClick={() => goBack()}
                   className="grid h-9 w-9 place-items-center rounded-lg border border-ws-border/70 bg-ws-panel/60 text-muted-foreground transition hover:border-ws-gold/50 hover:text-foreground sm:h-11 sm:w-11"
                 >
                   <ChevronLeft className="h-4 w-4" />

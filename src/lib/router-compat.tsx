@@ -15,6 +15,7 @@ import {
 } from "@tanstack/react-router";
 import { useMemo, useCallback, forwardRef, type ComponentProps, type ReactNode } from "react";
 import { currentViewAs, mapViewAsPath } from "@/lib/accounts/viewAsScope";
+import { goBack as navGoBack, planPush } from "@/lib/nav/navEngine";
 
 // ---------- shared URL parsing ----------
 
@@ -55,17 +56,26 @@ export function useNavigate(): NavigateFn {
   const router = useRouter();
   return useCallback((to: string | number, options?: NavigateOptions) => {
     if (typeof to === "number") {
-      router.history.go(to);
+      // navigate(-1) is a Back press: it follows the one Back path (no
+      // bouncing, no leaving the site, ends at the building).
+      if (to === -1) navGoBack();
+      else router.history.go(to);
       return;
     }
     const { pathname, search, hash } = parseTo(to);
+    const searchStr = search ? `?${new URLSearchParams(search).toString()}` : "";
+    const plan = planPush(pathname, searchStr, options);
+    if (plan.kind === "back") { navGoBack(); return; }
+    if (plan.kind === "go") { router.history.go(plan.delta); return; }
     tsNav({
       to: pathname,
       search: search as never,
       hash,
       state: options?.state as never,
-      replace: options?.replace,
-    });
+      replace: plan.kind === "replace",
+      // Only a new page starts at the top; a query change keeps the screen still.
+      resetScroll: plan.resetScroll,
+    } as never);
   }, [tsNav, router]) as NavigateFn;
 }
 
@@ -117,7 +127,10 @@ export function useSearchParams(): [URLSearchParams, (init: URLSearchParams | Re
             : new URLSearchParams(init);
       const searchObj: Record<string, string> = {};
       next.forEach((v, k) => { searchObj[k] = v; });
-      nav({ to: live.pathname, search: searchObj as never, replace: opts?.replace });
+      const plan = planPush(live.pathname, next.toString() ? `?${next.toString()}` : "", { replace: opts?.replace });
+      if (plan.kind === "go") { router.history.go(plan.delta); return; }
+      // A query change (a picker, a tab, a toggle) never scrolls the page.
+      nav({ to: live.pathname, search: searchObj as never, replace: plan.kind === "replace", resetScroll: false } as never);
     },
     [nav, router],
   );
