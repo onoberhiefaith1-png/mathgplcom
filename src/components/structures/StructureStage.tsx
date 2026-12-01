@@ -14,6 +14,11 @@
 // student sees is byte-for-byte the layout the teacher created.
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { PieBuilder, ProbabilityTreeBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/TreeAndPieBuilders";
+import { FactorTreeBuilder, MappingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/RelationshipBuilders";
+import { DivisionWorkingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/DivisionWorkingBuilder";
+import { VerticalWorkingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/VerticalWorkingBuilder";
+import { BarBuilder, VennBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/MathBuilderVisuals";
 import { LongDivision } from "@/components/lessonnotes/extensions/visuals/arithmetic/LongDivision";
 import { DivisionLadder } from "@/components/lessonnotes/extensions/visuals/arithmetic/DivisionLadder";
 import { BaseConversion } from "@/components/lessonnotes/extensions/visuals/arithmetic/BaseConversion";
@@ -31,6 +36,14 @@ const ASSETS: Record<string, React.ComponentType<{
   primefactorisation: DivisionLadder,
   baseconversion: BaseConversion,
   placevaluechart: PlaceValueChart,
+  buildervenn: VennBuilder,
+  builderbar: BarBuilder,
+  builderpie: PieBuilder,
+  builderprobability: ProbabilityTreeBuilder,
+  buildervertical: VerticalWorkingBuilder,
+  builderdivision: DivisionWorkingBuilder,
+  builderfactortree: FactorTreeBuilder,
+  buildermapping: MappingBuilder,
 };
 
 export const canRenderStructure = (structureId?: string | null): boolean =>
@@ -135,6 +148,7 @@ export function StructureStage({
       el.style.pointerEvents = isLocked ? "none" : "";
       if (isLocked) el.setAttribute("tabindex", "-1");
       else el.removeAttribute("tabindex");
+      if (el instanceof HTMLButtonElement) el.disabled = isLocked;
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
         el.readOnly = isLocked;
       }
@@ -183,7 +197,7 @@ export function StructureStage({
     <div
       ref={hostRef}
       data-sb-structure={structureId}
-      className="not-prose inline-block"
+      className={structureId.startsWith("builder") ? "not-prose block w-full max-w-2xl" : "not-prose inline-block"}
       style={editable ? undefined : { pointerEvents: "none", opacity: 0.98 }}
     >
       <Asset attrs={attrs} onChange={handleChange} board selected={false} />

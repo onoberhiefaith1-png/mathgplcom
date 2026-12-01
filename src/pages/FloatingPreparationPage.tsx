@@ -48,6 +48,8 @@ import {
   familyLabel,
   readSolutionObjects,
   isFloatableObject,
+  isMathBuilderObject,
+  isNoteObject,
   isDiagramActivity,
   isHighlightableObject,
   isPuzzleDiagram,
@@ -255,7 +257,7 @@ const orderedHighlights = (
   const objects = source.filter((h) => !!h.object);
   const withNotebooks = recomputeNotebooks(textOnly, lines);
   const activeDiagramIds = new Set(objects.flatMap(({ object }) =>
-    object && isDiagramActivity(object) ? [object.objId] : []));
+    object && (isDiagramActivity(object) || isMathBuilderObject(object)) ? [object.objId] : []));
   const positioned = [...withNotebooks, ...objects].map((entry) => ({ entry, pos: firstLineOf(entry) }));
   if (activeDiagramIds.size && withNotebooks.length === 0) {
     // A diagram-only selection still carries any prose before and after the
@@ -539,8 +541,7 @@ const FloatingPreparationPage = () => {
    * or nothing was ever saved for this solution. */
   useEffect(() => {
     if (loading || loadError || seededRef.current) return;
-    const diagrams = objects.filter((o) => !isFloatableObject(o));
-    if (diagrams.length === 0) return;
+    if (!objects.some(isNoteObject)) return;
     if (priorSavedRef.current && highlights.length === 0) return;
     seededRef.current = true;
     void saveHighlightState(highlights);

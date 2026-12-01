@@ -1,0 +1,187 @@
+import { Editor, Node as TiptapNode } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import { JSDOM } from "jsdom";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { VerticalWorkingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/VerticalWorkingBuilder";
+import { divisionWorking } from "@/lib/lessonnotes/assets/divisionWorking";
+import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
+import { StructureStage } from "@/components/structures/StructureStage";
+import { insertAsset } from "@/lib/lessonnotes/assets/insert";
+import { mathBuilderById } from "@/lib/lessonnotes/assets/mathBuilders";
+
+let dom: { window: Window & typeof globalThis };
+
+beforeEach(() => {
+  dom = new JSDOM("<!DOCTYPE html><html><body></body></html>", { pretendToBeVisual: true });
+  for (const key of [
+    "window", "document", "navigator", "HTMLElement", "HTMLButtonElement", "HTMLInputElement",
+    "HTMLTextAreaElement", "Node", "MouseEvent", "getComputedStyle", "requestAnimationFrame",
+    "innerHeight", "innerWidth",
+  ] as const) vi.stubGlobal(key, dom.window[key]);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+});
+
+afterEach(() => {
+  dom.window.close();
+  vi.unstubAllGlobals();
+});
+
+it("replaces the @ command with a native editable bar chart at that exact location", () => {
+  const visual = TiptapNode.create({
+    name: "mathVisual", group: "inline", inline: true, atom: true,
+    addAttributes: () => ({ family: { default: "" }, attrs: { default: {} } }),
+    renderHTML: () => ["span"],
+  });
+  const editor = new Editor({ extensions: [StarterKit, visual], content: "<p>Before @mathbuilders after</p>" });
+  try {
+    insertAsset(editor, mathBuilderById("barChart")!, 8, 21);
+    expect(editor.getJSON().content?.[0]?.content).toMatchObject([
+      { type: "text", text: "Before " },
+      { type: "mathVisual", attrs: { family: "builderBar", attrs: { mathBuilder: "barChart" } } },
+      { type: "text", text: " after" },
+    ]);
+  } finally {
+    editor.destroy();
+  }
+});
+
+it("shows retained bars and routes a Smart Board click to the selected answer cell", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onCellFocus = vi.fn();
+  const onCellChange = vi.fn();
+  try {
+    await act(async () => root.render(<StructureStage
+      structureId="builderbar" structureAttrs={{ labels: ["Mon", "Tue"], values: ["4", "9"], axisMax: 10, mathBuilder: "barChart" }}
+      cells={[["4"], [""]]} lockedKeys={["0:0"]} editable onCellFocus={onCellFocus} onCellChange={onCellChange}
+    />));
+    const inputs = host.querySelectorAll<HTMLInputElement>("input");
+    expect(inputs[0].value).toBe("4");
+    expect(inputs[0].readOnly).toBe(true);
+    expect(inputs[1].value).toBe("");
+    const target = host.querySelector<HTMLButtonElement>('button[data-sb-cell="1:0"]')!;
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue({ height: 100, bottom: 100 } as DOMRect);
+    await act(async () => {
+      target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: 40, detail: 1 }));
+    });
+    expect(onCellFocus).toHaveBeenCalledWith("1:0");
+    expect(onCellChange).toHaveBeenCalledExactlyOnceWith("1:0", "6");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+
+it("renders a decimal layout and a pie without exposing unset answers", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<StructureStage
+      structureId="buildervertical" structureAttrs={{
+        mathBuilder: "decimalArithmetic", fractionDigits: 2, rows: [{ role: "Result", rule: true, values: ["9", "1", "5"] }],
+      }}
+      cells={[["9", "", ""]]} lockedKeys={["0:0"]} editable
+    />));
+    expect(host.textContent).toBe("9.");
+    expect(host.querySelector<HTMLButtonElement>('button[data-sb-cell="0:0"]')?.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('button[data-sb-cell="0:1"]')?.disabled).toBe(false);
+
+    await act(async () => root.render(<StructureStage
+      structureId="builderpie" structureAttrs={{ mathBuilder: "pieChart", labels: ["Books", "Games"], values: ["180", "180"] }}
+      cells={[["180"], [""]]} lockedKeys={["0:0"]} editable
+    />));
+    expect(host.querySelectorAll("svg path")).toHaveLength(1);
+    expect(host.textContent).toContain("Total 180° of 360°");
+    expect(host.querySelector<HTMLButtonElement>('button[data-sb-cell="1:0"]')?.textContent).toBe("□");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("draws the selected base's headings and static numeral subscripts on the board", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const headings = () => [...host.querySelectorAll("[data-place-value]")].map((node) => node.getAttribute("data-place-value"));
+  try {
+    const solution = verticalWorking("verticalAddition", { first: "1011", second: "110", base: "2" })!;
+    const cells = solution.rows.map((row) => row.role === "Result" ? row.values.map(() => "") : row.values);
+    await act(async () => root.render(<StructureStage
+      structureId="buildervertical" structureAttrs={{ mathBuilder: "verticalAddition", ...solution }} cells={cells} editable
+    />));
+    expect(headings()).toEqual(["16", "8", "4", "2", "1"]);
+    const target = host.querySelector('button[data-sb-cell="3:4"]');
+    expect(target?.textContent).toBe("");
+    expect(target?.parentElement?.parentElement?.parentElement?.querySelector("sub")?.textContent).toBe("2");
+
+    const onChange = vi.fn();
+    await act(async () => root.render(<VerticalWorkingBuilder
+      attrs={{ mathBuilder: "verticalSubtraction" }} selected onChange={onChange} />));
+    expect(headings()).toEqual(["1000", "100", "10", "1"]);
+    expect(host.textContent).toContain("Hundreds");
+    expect(host.querySelectorAll("sub")).toHaveLength(0);
+    const select = host.querySelector("select")!;
+    await act(async () => {
+      select.value = "3";
+      select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith({ radix: 3 });
+    await act(async () => root.render(<VerticalWorkingBuilder
+      attrs={{ mathBuilder: "verticalSubtraction", radix: 3 }} selected onChange={onChange} />));
+    expect(headings()).toEqual(["27", "9", "3", "1"]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("renders a base-division bracket, retains the operands and hides unanswered quotient digits", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    const solution = divisionWorking("baseDivision", { divisor: "11", dividend: "1100", base: "2" })!;
+    const cells = solution.rows.map((row) => row.role === "Dividend" ? row.values : row.values.map(() => ""));
+    await act(async () => root.render(<StructureStage structureId="builderdivision"
+      structureAttrs={{ mathBuilder: "baseDivision", ...solution }} cells={cells}
+      lockedKeys={solution.givenCells} editable
+    />));
+    expect(host.querySelector('[data-division-layout="baseDivision"]')).not.toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('button[data-sb-cell="1:0"]')?.disabled).toBe(true);
+    expect(host.querySelector('button[data-sb-cell="1:0"]')?.textContent).toBe("11");
+    expect(host.querySelector('button[data-sb-cell="0:2"]')?.textContent).toBe("");
+    expect(host.querySelectorAll("sub").length).toBeGreaterThan(1);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("lets a student choose the endpoint of a mapping arrow without drawing the expected arrow first", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onCellChange = vi.fn();
+  try {
+    await act(async () => root.render(<StructureStage structureId="buildermapping"
+      structureAttrs={{ mathBuilder: "mappingDiagram", domain: ["A"], targets: ["1", "2"], values: ["2"] }}
+      cells={[[""]]} editable onCellChange={onCellChange}
+    />));
+    expect(host.querySelectorAll("svg line")).toHaveLength(0);
+    const slot = host.querySelector('button[data-sb-cell="0:0"]')!;
+    await act(async () => slot.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    const destination = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "2")!;
+    await act(async () => destination.click());
+    expect(onCellChange).toHaveBeenCalledExactlyOnceWith("0:0", "2");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

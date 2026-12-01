@@ -44,7 +44,7 @@ import { AiEditPanel, type AiEditTarget } from "@/components/lessonnotes/AiEditP
 import { renderMathInline as renderMath } from "@/lib/notebook/mathRender";
 import AssistantPanel, { type ActiveHighlight, type LineUpdatePayload } from "@/components/floating/AssistantPanel";
 import { buildLessonContext } from "@/lib/floating/lessonContext";
-import { readSolutionObjects, isFloatableObject, isDiagramFamily, isDiagramActivity, type SolutionObject } from "@/lib/floating/solutionItems";
+import { readSolutionObjects, isFloatableObject, isNoteObject, isDiagramFamily, isDiagramActivity, type SolutionObject } from "@/lib/floating/solutionItems";
 import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView";
 import TableWorkspace from "@/components/floating/TableWorkspace";
 import { DiagramPuzzleEditor } from "@/components/smartboard/DiagramPuzzle";
@@ -684,7 +684,7 @@ const FloatingNumbersPage = () => {
       // Ordinary diagrams travel with the Smartboard notes.
       const readNoteObjs = (raw: any): SolutionObject[] =>
         readSolutionObjects({ objects: Array.isArray(raw) ? raw : [] })
-          .filter((o) => !isFloatableObject(o) && !isDiagramFamily(o.family));
+          .filter((o) => isNoteObject(o) && !isDiagramFamily(o.family));
       const allHighlights = Array.isArray(highlights) ? highlights : [];
       setLeadingNoteObjects(
         allHighlights

@@ -5,11 +5,11 @@
 // line it follows and appears when that line's note is reached. Neither is
 // ever a line to answer.
 
-import { isDiagramActivity, isFloatableObject, readSolutionObjects, sortByPlacement, type SolutionObject } from "@/lib/floating/solutionItems";
+import { isDiagramActivity, isMathBuilderObject, isNoteObject, readSolutionObjects, sortByPlacement, type SolutionObject } from "@/lib/floating/solutionItems";
 
 /** Keep only presentable, non-floatable objects, in lesson-note order. */
 export function questionObjectsFor(objects: SolutionObject[] | null | undefined): SolutionObject[] {
-  return sortByPlacement((objects ?? []).filter((o) => o && o.nodeType && !isFloatableObject(o)));
+  return sortByPlacement((objects ?? []).filter((o) => o && o.nodeType && isNoteObject(o)));
 }
 
 /** Objects stored on a raw lesson-note block (used by the offline pack). */
@@ -49,12 +49,12 @@ export function splitQuestionObjects(
 export function splitGameSurfaceDiagrams(objects: SolutionObject[], lines: readonly unknown[]) {
   const activities = lines.flatMap((entry, index) => {
     const notes = (entry as { noteObjects?: SolutionObject[] } | null)?.noteObjects;
-    return (Array.isArray(notes) ? notes : []).filter(isDiagramActivity)
+    return (Array.isArray(notes) ? notes : []).filter((object) => isDiagramActivity(object) || isMathBuilderObject(object))
       .map((object) => ({ object, line: index + 1 }));
   });
   const activityIds = new Set(activities.map(({ object }) => object.objId));
   const split = splitQuestionObjects(objects.filter((object) =>
-    isGeometryDiagram(object) && !activityIds.has(object.objId)), lines.length);
+    (isGeometryDiagram(object) || isMathBuilderObject(object)) && !activityIds.has(object.objId)), lines.length);
   for (const { object, line } of activities) {
     split.notes.set(line, [...(split.notes.get(line) ?? []), object]);
   }

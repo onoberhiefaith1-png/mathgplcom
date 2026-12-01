@@ -1,0 +1,230 @@
+import { describe, expect, it } from "vitest";
+import type { BlockRow, SectionRow } from "@/hooks/useNotebook";
+import { attrsWithGrid } from "@/lib/floating/structureGrid";
+import { assignNoteObjects, isFloatableObject, readSolutionObjects } from "@/lib/floating/solutionItems";
+import { defaultRetainedCells, generateTableLines, gridFromObject } from "@/lib/floating/tableGrid";
+import { MATH_BUILDERS } from "@/lib/lessonnotes/assets/mathBuilders";
+import { aiTextToNodes } from "@/lib/lessonnotes/aiToNodes";
+import { splitDirectives } from "@/lib/lessonnotes/ai/materializeDirectives";
+import { buildWorkspaceManifest } from "@/lib/lessonnotes/ai/toolManifest";
+import { isCellCorrect, type TableGroup } from "@/lib/smartboard/tableActivity";
+import { buildReservoirs } from "@/lib/smartboard/presentation";
+
+const mathBuilderExamples = () => [...buildWorkspaceManifest().matchAll(/\[\[tool:mathBuilder [^\]]+\]\]/g)]
+  .map(([example]) => example);
+
+function objectFromExample(directive: string, objId = "builder") {
+  const [paragraph] = aiTextToNodes(directive);
+  const node = paragraph?.content?.[0];
+  if (node?.type !== "mathVisual") throw new Error("The AI example did not become a visual node");
+  const [object] = readSolutionObjects({
+    objects: [{ objId, nodeType: node.type, attrs: node.attrs, afterLine: 1, inSolution: true }],
+  });
+  return object;
+}
+
+const sectionWithBuilder = (object: ReturnType<typeof objectFromExample>, highlighted = false): SectionRow => ({
+  id: "section",
+  notebook_id: "notebook",
+  order_index: 0,
+  title: null,
+  kind: "example",
+  loose: [],
+  subsections: [{
+    id: "subsection",
+    section_id: "section",
+    order_index: 0,
+    floating_bucket: null,
+    floating_lines: null,
+    floating_highlights: highlighted ? [{ uid: "highlight", groupId: 1, payload: "[Builder]", object }] : null,
+    blocks: [
+      { id: "problem", section_id: "section", subsection_id: "subsection", order_index: 0, kind: "problem", content_ascii: "Convert 25 to base 2." },
+      { id: "solution", section_id: "section", subsection_id: "subsection", order_index: 1, kind: "solution", content_ascii: "Use repeated division.", content_json: { objects: [object] } as BlockRow["content_json"] },
+    ],
+  }],
+});
+
+describe("Math Builders", () => {
+  it("materializes every advertised AI example into the same editable family as manual insertion", () => {
+    const generated = mathBuilderExamples().map((example) => objectFromExample(example));
+    expect(generated).toHaveLength(MATH_BUILDERS.length);
+    for (const builder of MATH_BUILDERS) {
+      const visual = builder.render;
+      if (visual.kind !== "visual") throw new Error("Expected a visual builder");
+      const object = generated.find((item) => item.attrs.attrs.mathBuilder === visual.attrs?.mathBuilder);
+      expect(object?.attrs.family).toBe(visual.visual);
+      expect(object && isFloatableObject(object)).toBe(true);
+      const grid = object && gridFromObject(object);
+      expect(grid?.structureId).toBeTruthy();
+      expect(grid && generateTableLines(grid, "row").length).toBeGreaterThan(0);
+      expect(grid && generateTableLines(grid, "column").length).toBeGreaterThan(0);
+    }
+  });
+
+  it("keeps the conversion givens removable and every subsequent base in its own cell", () => {
+    const object = objectFromExample('[[tool:mathBuilder kind="baseConversion" decimal="25" base="2"]]');
+    const grid = gridFromObject(object)!;
+    expect(grid.cells).toEqual([
+      ["2", "25", "1"], ["2", "12", "0"], ["2", "6", "0"], ["2", "3", "1"], ["2", "1", "1"],
+    ]);
+    expect(defaultRetainedCells(grid)).toEqual(["0:0", "0:1"]);
+    expect(generateTableLines(grid, "column")[0].cellKeys).toContain("1:0");
+    const board = attrsWithGrid(grid.structureId!, { ...grid.structureAttrs, attrs: object.attrs.attrs }, [
+      ["2", "25", ""], ["", "", ""],
+    ]);
+    expect(board.attrs).toBeUndefined();
+    expect(board.rows).toEqual([{ b: "2", q: "25", r: "" }, { b: "", q: "", r: "" }]);
+    const roundTrip = gridFromObject({ ...object, attrs: board });
+    expect(roundTrip?.cells[1]).toEqual(["", "", ""]);
+  });
+
+  it("delivers an unhighlighted builder as a completed note and withholds the selected builder's solution", () => {
+    const object = objectFromExample('[[tool:mathBuilder kind="baseConversion" decimal="25" base="2"]]');
+    expect(assignNoteObjects([], [object]).leading).toEqual([object]);
+    const [note] = buildReservoirs([sectionWithBuilder(object)]);
+    expect(note.fragments).toEqual([]);
+    expect(note.lines.flatMap((line) => line.noteObjects ?? [])).toMatchObject([{ objId: object.objId, attrs: object.attrs }]);
+    const [highlighted] = buildReservoirs([sectionWithBuilder(object, true)]);
+    expect(highlighted.lines.flatMap((line) => line.noteObjects ?? [])).toEqual([]);
+    expect(highlighted.fragments).toEqual([]);
+  });
+
+  it("aligns generated long division working and preserves a zero quotient digit", () => {
+    const object = objectFromExample('[[tool:mathBuilder kind="longDivision" divisor="24" dividend="936"]]');
+    expect(object.attrs.attrs.workingRows).toEqual([
+      ["7", "2", ""], ["2", "1", "6"], ["2", "1", "6"], ["", "", "0"],
+    ]);
+    const zero = objectFromExample('[[tool:mathBuilder kind="longDivision" divisor="5" dividend="1005"]]');
+    expect(zero.attrs.attrs.quotientDigits).toEqual(["", "2", "0", "1"]);
+  });
+
+  it("adds a builder left as notes after an already-authored work line", () => {
+    const object = objectFromExample('[[tool:mathBuilder kind="baseConversion" decimal="25" base="2"]]');
+    object.afterLine = 2;
+    const section = sectionWithBuilder(object);
+    const sub = section.subsections[0];
+    sub.floating_highlights = [{ uid: "step", groupId: 1, payload: "25 ÷ 2", tokens: [{ line: 0, tok: 0 }] }];
+    const [board] = buildReservoirs([section]);
+    expect(board.lines).toHaveLength(1);
+    expect(board.lines[0].equation).toBe("25 ÷ 2");
+    expect(board.lines[0].noteObjects?.map((item) => item.objId)).toEqual([object.objId]);
+  });
+
+  it("keeps carries, borrowed digits, and decimal places aligned and treats unused positions as structure", () => {
+    const addition = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalAddition" first="687" second="458"]]'))!;
+    expect(addition.cells).toEqual([["1", "1", "1", ""], ["", "6", "8", "7"], ["", "4", "5", "8"], ["1", "1", "4", "5"]]);
+    expect(defaultRetainedCells(addition)).toEqual(["1:1", "1:2", "1:3", "2:1", "2:2", "2:3"]);
+    expect(addition.staticCells).toContain("0:3");
+
+    const subtraction = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalSubtraction" first="1000" second="1"]]'))!;
+    expect(subtraction.cells[0]).toEqual(["0", "9", "9", "10"]);
+    expect(subtraction.cells.at(-1)).toEqual(["", "9", "9", "9"]);
+    const decimal = gridFromObject(objectFromExample('[[tool:mathBuilder kind="decimalArithmetic" operation="subtract" first="12.6" second="3.45"]]'))!;
+    expect(decimal.structureAttrs?.fractionDigits).toBe(2);
+    expect(decimal.cells.at(-1)).toEqual(["", "9", "1", "5"]);
+  });
+
+  it("uses the same vertical builder in different bases and grades entries in the selected base", () => {
+    const input = '[[tool:mathBuilder kind="verticalAddition" first="1011" second="110" base="2"]]';
+    const grid = gridFromObject(objectFromExample(input))!;
+    expect(grid.structureAttrs?.radix).toBe(2);
+    expect(grid.cells.at(-1)).toEqual(["1", "0", "0", "0", "1"]);
+    expect(isCellCorrect({ grid } as TableGroup, { "3:0": "001" }, "3:0")).toBe(true);
+    expect(isCellCorrect({ grid } as TableGroup, { "3:0": "2-1" }, "3:0")).toBe(false);
+
+    const subtract = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalSubtraction" first="100" second="2" base="3"]]'))!;
+    expect(subtract.cells.at(-1)).toEqual(["", "2", "1"]);
+    const multiply = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalMultiplication" first="11" second="10" base="2"]]'))!;
+    expect(multiply.cells.at(-1)).toEqual(["1", "1", "0"]);
+  });
+
+  it("marks the chosen base and preserves multiplication offsets, including zero rows", () => {
+    const multiplication = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalMultiplication" first="36" second="204"]]'))!;
+    expect(multiplication.cells.slice(2)).toEqual([
+      ["", "1", "4", "4"], ["", "", "0", ""], ["7", "2", "", ""], ["7", "3", "4", "4"],
+    ]);
+    const binary = gridFromObject(objectFromExample('[[tool:mathBuilder kind="baseSubtraction" first="1000" second="11" base="2"]]'))!;
+    expect(binary.cells[0]).toEqual(["0", "1", "1", "10"]);
+    const group = { grid: binary } as TableGroup;
+    expect(isCellCorrect(group, { "0:3": "010" }, "0:3")).toBe(true);
+    expect(isCellCorrect(group, { "0:3": "5+5" }, "0:3")).toBe(false);
+    expect(splitDirectives('[[tool:mathBuilder kind="baseAddition" first="102" second="1" base="2"]]').every((entry) => entry.kind === "text")).toBe(true);
+  });
+
+  it("keeps branch probabilities in sibling pairs and checks valid pie angles", () => {
+    const tree = gridFromObject(objectFromExample('[[tool:mathBuilder kind="probabilityTree" labels="H|T|H|T|H|T" probabilities="1/3|2/3|1/4|3/4|1|0"]]'))!;
+    expect(tree.cells).toEqual([["1/3", "2/3"], ["1/4", "3/4"], ["1", "0"]]);
+    expect(isCellCorrect({ grid: tree } as TableGroup, { "0:0": "2/6" }, "0:0")).toBe(true);
+    const pie = gridFromObject(objectFromExample('[[tool:mathBuilder kind="pieChart" labels="A|B|C" angles="180|97.5|82.5"]]'))!;
+    expect(pie.cells).toEqual([["180"], ["97.5"], ["82.5"]]);
+    const bad = [
+      '[[tool:mathBuilder kind="pieChart" labels="A|B" angles="90|180"]]',
+      '[[tool:mathBuilder kind="probabilityTree" labels="H|T|H|T|H|T" probabilities="1/3|1/3|1|0|1|0"]]',
+    ];
+    for (const directive of bad) expect(splitDirectives(directive).every((entry) => entry.kind === "text")).toBe(true);
+  });
+
+  it("builds short division carries and base division working with their distinct layouts", () => {
+    const short = gridFromObject(objectFromExample('[[tool:mathBuilder kind="shortDivision" dividend="647" divisor="6"]]'))!;
+    expect(short.cells).toEqual([["", "1", "0", "7"], ["", "", "", "4"], ["6", "6", "4", "7"], ["", "", "", "5"]]);
+    expect(defaultRetainedCells(short)).toEqual(["2:0", "2:1", "2:2", "2:3"]);
+    const binary = gridFromObject(objectFromExample('[[tool:mathBuilder kind="baseDivision" dividend="1100" divisor="11" base="2"]]'))!;
+    expect(binary.cells[0]).toEqual(["", "", "1", "0", "0"]);
+    expect(binary.cells.at(-1)).toEqual(["", "", "", "", "0"]);
+    expect(isCellCorrect({ grid: binary } as TableGroup, { "0:2": "01" }, "0:2")).toBe(true);
+    expect(isCellCorrect({ grid: binary } as TableGroup, { "0:2": "2-1" }, "0:2")).toBe(false);
+    const hex = gridFromObject(objectFromExample('[[tool:mathBuilder kind="baseDivision" dividend="FF" divisor="A" base="16"]]'))!;
+    expect(hex.cells[0]).toEqual(["", "1", "9"]);
+    expect(hex.cells.at(-1)).toEqual(["", "", "5"]);
+  });
+
+  it("builds synthetic division with missing coefficients and keeps square root pairs aligned", () => {
+    const synthetic = gridFromObject(objectFromExample('[[tool:mathBuilder kind="syntheticDivision" root="2" coefficients="1|0|−5|6"]]'))!;
+    expect(synthetic.cells).toEqual([["2", "1", "0", "-5", "6"], ["", "", "2", "4", "-2"], ["", "1", "2", "-1", "4"]]);
+    const square = gridFromObject(objectFromExample('[[tool:mathBuilder kind="squareRootWorking" radicand="144"]]'))!;
+    expect(square.cells).toEqual([["", "1", "2"], ["", "1", "44"], ["", "1", ""], ["", "", "44"], ["", "", "22"], ["", "", "44"], ["", "", "0"]]);
+    const nonsquare = gridFromObject(objectFromExample('[[tool:mathBuilder kind="squareRootWorking" radicand="320"]]'))!;
+    expect(nonsquare.cells[0]).toEqual(["", "1", "7"]);
+    expect(nonsquare.cells.at(-1)).toEqual(["", "", "31"]);
+  });
+
+  it("builds polynomial long division with powers aligned and rejects fractional quotient steps", () => {
+    const input = '[[tool:mathBuilder kind="polynomialLongDivision" dividend="1|3|2" divisor="1|1"]]';
+    const grid = gridFromObject(objectFromExample(input))!;
+    expect(grid.cells).toEqual([
+      ["", "", "1", "2"], ["x + 1", "1", "3", "2"], ["", "1", "1", ""],
+      ["", "", "2", "2"], ["", "", "2", "2"], ["", "", "", "0"],
+    ]);
+    expect(defaultRetainedCells(grid)).toEqual(["1:0", "1:1", "1:2", "1:3"]);
+    const withRemainder = gridFromObject(objectFromExample('[[tool:mathBuilder kind="polynomialLongDivision" dividend="1|0|1" divisor="1|-1"]]'))!;
+    expect(withRemainder.cells.at(-1)).toEqual(["", "", "", "2"]);
+    const fractional = '[[tool:mathBuilder kind="polynomialLongDivision" dividend="1|0|1" divisor="2|1"]]';
+    expect(splitDirectives(fractional).every((entry) => entry.kind === "text")).toBe(true);
+  });
+
+  it("retains the factor-tree root and grades mapping destinations as labels", () => {
+    const factor = gridFromObject(objectFromExample('[[tool:mathBuilder kind="factorTree" number="84"]]'))!;
+    expect(factor.cells.flat()).toEqual(["84", "7", "12", "3", "4", "2", "2"]);
+    expect(factor.structureAttrs?.parents).toEqual([-1, 0, 0, 2, 2, 4, 4]);
+    expect(defaultRetainedCells(factor)).toEqual(["0:0"]);
+    const mapping = gridFromObject(objectFromExample('[[tool:mathBuilder kind="mappingDiagram" domain="A|B" range="2|3" outputs="2|2"]]'))!;
+    expect(mapping.cells).toEqual([["2"], ["2"]]);
+    expect(isCellCorrect({ grid: mapping } as TableGroup, { "0:0": "2" }, "0:0")).toBe(true);
+    expect(isCellCorrect({ grid: mapping } as TableGroup, { "0:0": "1+1" }, "0:0")).toBe(false);
+    const invalid = '[[tool:mathBuilder kind="mappingDiagram" domain="A|B" range="1|2" outputs="1|3"]]';
+    expect(splitDirectives(invalid).every((entry) => entry.kind === "text")).toBe(true);
+  });
+
+  it("rejects invalid parameter sets without inserting broken builders", () => {
+    for (const directive of [
+      '[[tool:mathBuilder kind="baseDivision" dividend="110" divisor="0" base="2"]]',
+      '[[tool:mathBuilder kind="shortDivision" dividend="648" divisor="12"]]',
+      '[[tool:mathBuilder kind="baseConversion" decimal="25" base="1"]]',
+      '[[tool:mathBuilder kind="barChart" labels="A|B" values="3|12" axisMax="10"]]',
+      '[[tool:mathBuilder kind="venn" sets="A|B" counts="1|2|3"]]',
+      '[[tool:mathBuilder kind="lcmLadder" divisors="2" rows="2|3;1|1"]]',
+    ]) {
+      expect(splitDirectives(directive).every((entry) => entry.kind === "text")).toBe(true);
+    }
+  });
+});

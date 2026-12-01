@@ -12,16 +12,32 @@ import {
   ALL_ASSETS,
   type AssetDef,
 } from "@/lib/lessonnotes/assets/registry";
+import { MATH_BUILDERS } from "@/lib/lessonnotes/assets/mathBuilders";
 import { insertAsset } from "@/lib/lessonnotes/assets/insert";
 import { listFavorites } from "@/lib/lessonnotes/assets/favorites";
 import { listRecent, getLastInserted } from "@/lib/lessonnotes/assets/recents";
 import type { AtCommandState } from "./extensions/AtCommand";
 import { MatrixCreateDialog, type MatrixDialogKind, type MatrixDialogResult } from "./MatrixCreateDialog";
 
+const builderCategories: AssetDef[] = [...new Set(MATH_BUILDERS.map((builder) => builder.group))].map((group) => ({
+  id: "math-builders-" + group?.toLowerCase(),
+  label: group ?? "Calculations",
+  category: "Math Builders",
+  keywords: [],
+  render: { kind: "variants", children: MATH_BUILDERS.filter((builder) => builder.group === group) },
+}));
+const builderMenu: AssetDef = {
+  id: "math-builders",
+  label: "Math Builders",
+  category: "Math Builders",
+  keywords: [],
+  render: { kind: "variants", children: builderCategories },
+};
+
 const MATRIX_RE = /^mat(\d+)x(\d+)$/i;
 function findById(id: string | null): AssetDef | null {
   if (!id) return null;
-  return ALL_ASSETS.find((a) => a.id === id) ?? null;
+  return ALL_ASSETS.find((a) => a.id === id) ?? MATH_BUILDERS.find((a) => a.id === id) ?? null;
 }
 
 interface Props {
@@ -32,6 +48,7 @@ interface Props {
 
 export function AtCommandMenu({ editor, state, onClose }: Props) {
   const [idx, setIdx] = useState(0);
+  const [builderPath, setBuilderPath] = useState<AssetDef[]>([]);
   const [matrixDialog, setMatrixDialog] = useState<{ kind: MatrixDialogKind; asset: AssetDef; range: { from: number; to: number } } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -55,13 +72,23 @@ export function AtCommandMenu({ editor, state, onClose }: Props) {
     if (isRecent) {
       return listRecent(10).map(findById).filter(Boolean) as AssetDef[];
     }
-    return searchAssets(q, 40);
-  }, [state.active, q, isRepeat, isFavorite, isRecent]);
+    const openMenu = builderPath.at(-1);
+    if (openMenu?.render.kind === "variants") return openMenu.render.children;
+    const matches = searchAssets(q, 40);
+    return !q || "mathbuilders".startsWith(q.toLowerCase().replace(/-/g, ""))
+      ? [builderMenu, ...matches]
+      : matches;
+  }, [state.active, q, isRepeat, isFavorite, isRecent, builderPath]);
 
-  useEffect(() => { setIdx(0); }, [state.query, state.active]);
+  useEffect(() => { setIdx(0); setBuilderPath([]); }, [state.query, state.active]);
 
   const pick = (a: AssetDef) => {
     if (!editor) return;
+    if (a.render.kind === "variants") {
+      setBuilderPath((path) => [...path, a]);
+      setIdx(0);
+      return;
+    }
     if (a.openDialog) {
       setMatrixDialog({ kind: a.openDialog, asset: a, range: { from: state.from, to: state.to } });
       return;
@@ -100,7 +127,7 @@ export function AtCommandMenu({ editor, state, onClose }: Props) {
         if (!results.length) return;
         e.preventDefault();
         // Short Code fast-path: exact match on typed query inserts immediately.
-        const byCode = resolveByShortCode(q);
+        const byCode = builderPath.length === 0 ? resolveByShortCode(q) : null;
         if (byCode) { pick(byCode); return; }
         const chosen = results[idx];
         if (chosen) pick(chosen);
@@ -109,11 +136,17 @@ export function AtCommandMenu({ editor, state, onClose }: Props) {
       if (!results.length) return;
       if (e.key === "ArrowDown") { e.preventDefault(); setIdx((i) => (i + 1) % results.length); }
       else if (e.key === "ArrowUp") { e.preventDefault(); setIdx((i) => (i - 1 + results.length) % results.length); }
-      else if (e.key === "Escape") { e.preventDefault(); onClose(); }
+      else if (e.key === "Escape" || (e.key === "ArrowLeft" && builderPath.length)) {
+        e.preventDefault();
+        if (builderPath.length) {
+          setBuilderPath((path) => path.slice(0, -1));
+          setIdx(0);
+        } else onClose();
+      }
     };
     dom.addEventListener("keydown", onKey, true);
     return () => dom.removeEventListener("keydown", onKey, true);
-  }, [state, editor, results, idx, onClose, matrixDialog, matrixMatch, q]);
+  }, [state, editor, results, idx, onClose, matrixDialog, matrixMatch, q, builderPath]);
 
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-idx="${idx}"]`)?.scrollIntoView({ block: "nearest" });
@@ -166,7 +199,8 @@ export function AtCommandMenu({ editor, state, onClose }: Props) {
     >
       <div className="px-3 py-2 border-b border-foreground/10 flex items-center justify-between text-[11px] text-muted-foreground">
         <span>
-          {isRepeat ? "@@ · repeat last"
+          {builderPath.length ? builderPath.map((a) => a.label).join(" › ")
+            : isRepeat ? "@@ · repeat last"
             : isFavorite ? "@favorite"
             : isRecent ? "@recent"
             : matrixMatch ? `@${q} · press Enter to create ${matrixMatch[1]}×${matrixMatch[2]} matrix`
@@ -191,7 +225,7 @@ export function AtCommandMenu({ editor, state, onClose }: Props) {
             >
               <span className="truncate">{getEffectiveLabel(a)}</span>
               <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground shrink-0">
-                {getEffectiveShortCode(a) || a.hint || a.category}
+                {a.render.kind === "variants" ? "›" : getEffectiveShortCode(a) || a.hint || a.category}
               </span>
             </button>
           ))

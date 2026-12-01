@@ -300,7 +300,7 @@ export function renderSegmentBody(
       objId: persistentId ? `${nodeType}#${persistentId}` : `${nodeType}#${idx}`,
       nodeType,
       family,
-      label: familyLabel(family),
+      label: familyLabel(family, attrs),
       attrs,
       afterLine: lines.length,
       inline: INLINE_OBJECT_TYPES.has(nodeType),

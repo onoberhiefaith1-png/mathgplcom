@@ -1131,7 +1131,8 @@ export function placeComputedDiagram(input: {
   let body = input.body ?? source;
   const instruction = placementInstruction(input.section, source);
   const figure = recognisedFigure(source, instruction);
-  const chart = figure ? null : recogniseChart(source);
+  const hasChartBuilder = /\[\[tool:mathBuilder\s+[^\]]*\bkind\s*=\s*(?:"(?:barChart|venn|pieChart|probabilityTree|factorTree|mappingDiagram)"|'(?:barChart|venn|pieChart|probabilityTree|factorTree|mappingDiagram)'|(?:barChart|venn|pieChart|probabilityTree|factorTree|mappingDiagram)(?=\s|\]))/i.test(body);
+  const chart = figure || hasChartBuilder ? null : recogniseChart(source);
   if (chart && "insufficient" in chart) {
     return {
       category: "question",
@@ -1296,6 +1297,7 @@ export function planAiEditDiagram(input: {
   surrounding?: string;
   selectionJson?: unknown;
 }): AiEditDiagramPlan | null {
+  if (/\bmath builders?\b/i.test(input.instruction)) return null;
   const intent = diagramEditIntent(input.instruction);
   if (!intent) return null;
   const text = `${input.selection}\n${input.surrounding ?? ""}`;

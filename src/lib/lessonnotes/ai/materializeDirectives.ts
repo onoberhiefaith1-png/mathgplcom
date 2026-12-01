@@ -11,6 +11,7 @@ import { deriveSubcells } from "./deriveSubcells";
 // node (the fallback rule).
 
 import { resolveAsset } from "./toolManifest";
+import { mathBuilderNode } from "./mathBuilderNode";
 import { buildFlowModel, buildTreeModel, buildVennModel, classifyDiagram, engineVisualNode } from "./diagramSpec";
 import { buildPhysicsDiagram, classifyPhysicsDiagram } from "./physicsDiagram";
 import { normalizeMathSource } from "@/lib/notebook/mathNormalize";
@@ -381,6 +382,8 @@ function calcNode(p: Record<string, string>): TipTapNode {
 export function materializeDirective(d: Directive): TipTapNode | null {
   try {
     switch (d.tool) {
+      case "mathBuilder":
+        return mathBuilderNode(d.params);
       case "smartTable":
       case "table":
         return smartTableNode(d.params);

@@ -46,6 +46,14 @@ export const STRUCTURE_IDS: Record<string, string> = {
   primefactorisation: "Prime factorisation",
   placevaluechart: "Place-value chart",
   baseconversion: "Base conversion",
+  builderbar: "Bar chart",
+  builderpie: "Pie chart",
+  builderprobability: "Two-stage probability tree",
+  buildervertical: "Vertical arithmetic",
+  builderdivision: "Division",
+  builderfactortree: "Factor tree",
+  buildermapping: "Mapping diagram",
+  buildervenn: "Two-set Venn diagram",
 };
 
 /** Identify a structure asset from a captured object (node type or attrs). */
@@ -176,8 +184,10 @@ const baseConversionGrid = (objId: string, label: string, a: Record<string, any>
   const staticCells: string[] = [];
   const staticGlyphs: Record<string, string> = {};
   rowsRaw.forEach((row, r) => {
-    cells.push([r === 0 ? str(a.base) : "", str(row?.q), str(row?.r)]);
-    if (r > 0) {
+    const isBuilder = a.mathBuilder === "baseConversion";
+    const base = isBuilder ? row?.b : r === 0 ? a.base : "";
+    cells.push([str(base), str(row?.q), str(row?.r)]);
+    if (!isBuilder && r > 0) {
       staticCells.push(key(r, 0));
       staticGlyphs[key(r, 0)] = "";
     }
@@ -234,7 +244,7 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
   const label = obj.label && obj.label !== "Object" && obj.label !== "Diagram"
     ? obj.label
     : STRUCTURE_IDS[id];
-  const raw = ((obj.attrs ?? {}) as Record<string, any>);
+  const { attrs: _nested, ...structureAttrs } = a;
   const built = ((): BuiltGrid | null => {
   switch (id) {
     case "longdivision":
@@ -246,6 +256,30 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
       return baseConversionGrid(obj.objId, label, a);
     case "placevaluechart":
       return placeValueGrid(obj.objId, label, a);
+    case "builderdivision":
+    case "buildervertical": {
+      if (!Array.isArray(a.rows) || !a.rows.length || !Array.isArray(a.rows[0]?.values) || !a.rows[0].values.length) return null;
+      const cols = a.rows[0].values.length;
+      const cells = rect(a.rows.map((row: { values: string[] }) => row.values), cols);
+      const staticCells = cells.flatMap((row, r) => row.flatMap((value, c) => value ? [] : [key(r, c)]));
+      return { objId: obj.objId, label, cells, cols, rows: cells.length, headers: Array(cols).fill(""), staticCells, staticGlyphs: {} };
+    }
+    case "builderfactortree":
+    case "buildermapping":
+    case "builderbar":
+    case "builderpie":
+    case "builderprobability":
+    case "buildervenn": {
+      const values = Array.isArray(a.values) ? a.values.map(str) : [];
+      const count = id === "buildervenn" ? 4 : id === "builderprobability" ? 6 :
+        id === "buildermapping" ? a.domain?.length || 2 : id === "builderfactortree" ? a.parents?.length || 3 :
+        Array.isArray(a.labels) && a.labels.length ? Math.min(12, a.labels.length) : 3;
+      const data = Array.from({ length: count }, (_, i) => values[i] ?? "");
+      const cells = id === "buildervenn" ? [data] : id === "builderprobability"
+        ? [data.slice(0, 2), data.slice(2, 4), data.slice(4)] : data.map((value) => [value]);
+      const cols = cells[0].length;
+      return { objId: obj.objId, label, cells, cols, rows: cells.length, headers: Array(cols).fill(""), staticCells: [], staticGlyphs: {} };
+    }
     default:
       return null;
   }
@@ -253,7 +287,7 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
   if (!built) return null;
   // The static layer is the asset's own attributes — carried through so every
   // renderer redraws the teacher's structure instead of a generic table.
-  return { ...built, structureId: id, structureAttrs: { ...a, ...raw } };
+  return { ...built, structureId: id, structureAttrs };
 };
 
 /** Write a grid of values back into the structure's OWN attribute shape, so
@@ -264,6 +298,7 @@ export const attrsWithGrid = (
   attrs: Record<string, any>,
   cells: string[][],
 ): Record<string, any> => {
+  const { attrs: _nested, ...flatAttrs } = flattenObjectAttrs(attrs);
   const at = (r: number, c: number) => String(cells?.[r]?.[c] ?? "");
   const row = (r: number, from = 1) => (cells?.[r] ?? []).slice(from).map((v) => String(v ?? ""));
   switch (structureId) {
@@ -271,7 +306,7 @@ export const attrsWithGrid = (
       const working: string[][] = [];
       for (let r = 2; r < (cells?.length ?? 0); r++) working.push(row(r));
       return {
-        ...attrs,
+        ...flatAttrs,
         divisor: at(1, 0),
         quotientDigits: row(0),
         dividendDigits: row(1),
@@ -291,20 +326,36 @@ export const attrsWithGrid = (
         if (r < (cells?.length ?? 0) - 1) divisors.push(at(r, 0));
         values.push(row(r));
       }
-      return { ...attrs, divisors, values, cols: Math.max(1, (cells?.[0]?.length ?? 2) - 1) };
+      return { ...flatAttrs, divisors, values, cols: Math.max(1, (cells?.[0]?.length ?? 2) - 1) };
     }
     case "baseconversion":
       return {
-        ...attrs,
+        ...flatAttrs,
         base: at(0, 0),
-        rows: (cells ?? []).map((_, r) => ({ q: at(r, 1), r: at(r, 2) })),
+        rows: (cells ?? []).map((_, r) => ({
+          ...(flatAttrs.mathBuilder === "baseConversion" ? { b: at(r, 0) } : {}),
+          q: at(r, 1),
+          r: at(r, 2),
+        })),
       };
+    case "builderdivision":
+    case "buildervertical":
+      return { ...flatAttrs, rows: (flatAttrs.rows ?? []).map((row: Record<string, unknown>, r: number) => ({ ...row, values: cells[r] ?? [] })) };
+    case "builderprobability":
+      return { ...flatAttrs, values: cells.flat() };
+    case "builderfactortree":
+    case "buildermapping":
+    case "builderbar":
+    case "builderpie":
+      return { ...flatAttrs, values: cells.map((_, r) => at(r, 0)) };
+    case "buildervenn":
+      return { ...flatAttrs, values: Array.from({ length: 4 }, (_, c) => at(0, c)) };
     case "placevaluechart": {
       const wholeLen = Array.isArray(attrs.wholeHeaders) && attrs.wholeHeaders.length
         ? attrs.wholeHeaders.length
         : 3;
       return {
-        ...attrs,
+        ...flatAttrs,
         rows: (cells ?? []).map((r) => r.slice(0, wholeLen).map((v) => String(v ?? ""))),
         decRows: (cells ?? []).map((r) => r.slice(wholeLen).map((v) => String(v ?? ""))),
       };

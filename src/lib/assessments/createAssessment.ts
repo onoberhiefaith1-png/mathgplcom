@@ -1,7 +1,7 @@
 import { compileInlineMcq } from "./compileInlineMcq";
 import type { InlineMcq } from "@/lib/lessonnotes/inlineMcq";
 import type { SolutionObject } from "@/lib/floating/solutionItems";
-import { isDiagramActivity } from "@/lib/floating/solutionItems";
+import { isDiagramActivity, isMathBuilderObject } from "@/lib/floating/solutionItems";
 import { blockQuestionObjects, questionObjectsFor } from "@/lib/assessments/questionObjects";
 // Build a class Assessment from a Lesson Note question section.
 //
@@ -218,8 +218,10 @@ export async function compileSectionQuestions(sectionId: string, subsectionId?: 
     const reservedLineIds = new Set<string>(
       (reservoir?.lines ?? []).map((l) => l.lineId ?? l.sourceUid).filter((v): v is string => !!v),
     );
+    const travelsInNote = (object: SolutionObject) => isDiagramActivity(object) || isMathBuilderObject(object);
     for (const line of reservoir?.lines ?? []) {
       const chips = (reservoir?.fragments ?? []).slice(line.fragmentStart, line.fragmentEnd);
+      const noteObjects = line.noteObjects?.filter(travelsInNote);
       if (line.notebookOnly) {
         // A standalone note carries no equation, no chips and no marks — it
         // still occupies its own board line so the note reaches the student.
@@ -230,7 +232,7 @@ export async function compileSectionQuestions(sectionId: string, subsectionId?: 
           containers: [],
           note: line.notebook,
           noteOnly: true,
-          ...(line.noteObjects?.some(isDiagramActivity) ? { noteObjects: line.noteObjects.filter(isDiagramActivity) } : {}),
+          ...(noteObjects?.length ? { noteObjects } : {}),
         });
         continue;
       }
@@ -257,6 +259,7 @@ export async function compileSectionQuestions(sectionId: string, subsectionId?: 
         marks,
         containers: (line.containers ?? []) as ContainerKind[],
         ...(line.table ? { table: line.table } : {}),
+        ...(noteObjects?.length ? { noteObjects } : {}),
         ...(line.notebook ? { note: line.notebook } : {}),
       });
       answerKey.push({
@@ -272,6 +275,7 @@ export async function compileSectionQuestions(sectionId: string, subsectionId?: 
     const seenObj = new Set([
       ...beatObjects.map((o) => o.objId),
       ...lines.flatMap((line) => (line.noteObjects ?? []).map((o) => o.objId)),
+      ...lines.flatMap((line) => line.table?.objId ? [line.table.objId] : []),
     ]);
     const solutionDiagrams = (blocksBySub.get(sid) ?? [])
       .filter((b: any) => b.kind === "solution")
