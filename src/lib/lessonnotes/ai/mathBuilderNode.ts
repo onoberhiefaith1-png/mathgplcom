@@ -1,3 +1,4 @@
+import { factorTreeWorking, mappingWorking } from "@/lib/lessonnotes/assets/relationshipWorking";
 import { divisionWorking } from "@/lib/lessonnotes/assets/divisionWorking";
 import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
 import { mathBuilderById } from "@/lib/lessonnotes/assets/mathBuilders";
@@ -76,6 +77,14 @@ export function mathBuilderNode(params: Record<string, string>) {
         values.length !== 4 || values.some((value) => !integer(value))) return null;
     attrs.labels = labels;
     attrs.values = values;
+  } else if (kind === "factorTree") {
+    const working = factorTreeWorking(params.number);
+    if (!working) return null;
+    Object.assign(attrs, working);
+  } else if (kind === "mappingDiagram") {
+    const working = mappingWorking(params.domain ?? "", params.range ?? "", params.outputs ?? "");
+    if (!working) return null;
+    Object.assign(attrs, working);
   } else if (kind === "probabilityTree") {
     const labels = cells(params.labels);
     const values = cells(params.probabilities);

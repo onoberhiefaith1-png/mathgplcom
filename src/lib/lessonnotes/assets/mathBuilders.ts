@@ -35,6 +35,8 @@ export const MATH_BUILDERS = [
   builder("decimalArithmetic", "Decimal arithmetic", "builderVertical"),
   builder("venn", "Two-set Venn diagram", "builderVenn", {}, "Relationships"),
   builder("probabilityTree", "Two-stage probability tree", "builderProbability", {}, "Relationships"),
+  builder("factorTree", "Factor tree", "builderFactorTree", {}, "Relationships"),
+  builder("mappingDiagram", "Mapping diagram", "builderMapping", {}, "Relationships"),
   builder("barChart", "Bar chart", "builderBar", {}, "Charts"),
   builder("pieChart", "Pie chart", "builderPie", {}, "Charts"),
 ];

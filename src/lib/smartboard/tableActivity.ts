@@ -169,6 +169,7 @@ export const isCellCorrect = (
   if (!given) return false;
   if (!expected) return true; // blank teacher cell — any answer accepted
   const attrs = group.grid.structureAttrs;
+  if (group.grid.structureId === "buildermapping") return given === expected;
   const radix = Number(attrs?.radix);
   if ((group.grid.structureId === "buildervertical" || group.grid.structureId === "builderdivision") && Number.isInteger(radix) && radix >= 2 && radix <= 36 && radix !== 10) {
     const isNumeral = (value: string): boolean => /^[0-9a-z]+$/i.test(value) &&

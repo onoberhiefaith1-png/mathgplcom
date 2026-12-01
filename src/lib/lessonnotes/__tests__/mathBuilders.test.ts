@@ -202,6 +202,19 @@ describe("Math Builders", () => {
     expect(splitDirectives(fractional).every((entry) => entry.kind === "text")).toBe(true);
   });
 
+  it("retains the factor-tree root and grades mapping destinations as labels", () => {
+    const factor = gridFromObject(objectFromExample('[[tool:mathBuilder kind="factorTree" number="84"]]'))!;
+    expect(factor.cells.flat()).toEqual(["84", "7", "12", "3", "4", "2", "2"]);
+    expect(factor.structureAttrs?.parents).toEqual([-1, 0, 0, 2, 2, 4, 4]);
+    expect(defaultRetainedCells(factor)).toEqual(["0:0"]);
+    const mapping = gridFromObject(objectFromExample('[[tool:mathBuilder kind="mappingDiagram" domain="A|B" range="2|3" outputs="2|2"]]'))!;
+    expect(mapping.cells).toEqual([["2"], ["2"]]);
+    expect(isCellCorrect({ grid: mapping } as TableGroup, { "0:0": "2" }, "0:0")).toBe(true);
+    expect(isCellCorrect({ grid: mapping } as TableGroup, { "0:0": "1+1" }, "0:0")).toBe(false);
+    const invalid = '[[tool:mathBuilder kind="mappingDiagram" domain="A|B" range="1|2" outputs="1|3"]]';
+    expect(splitDirectives(invalid).every((entry) => entry.kind === "text")).toBe(true);
+  });
+
   it("rejects invalid parameter sets without inserting broken builders", () => {
     for (const directive of [
       '[[tool:mathBuilder kind="baseDivision" dividend="110" divisor="0" base="2"]]',

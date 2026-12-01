@@ -51,6 +51,8 @@ export const STRUCTURE_IDS: Record<string, string> = {
   builderprobability: "Two-stage probability tree",
   buildervertical: "Vertical arithmetic",
   builderdivision: "Division",
+  builderfactortree: "Factor tree",
+  buildermapping: "Mapping diagram",
   buildervenn: "Two-set Venn diagram",
 };
 
@@ -262,13 +264,16 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
       const staticCells = cells.flatMap((row, r) => row.flatMap((value, c) => value ? [] : [key(r, c)]));
       return { objId: obj.objId, label, cells, cols, rows: cells.length, headers: Array(cols).fill(""), staticCells, staticGlyphs: {} };
     }
+    case "builderfactortree":
+    case "buildermapping":
     case "builderbar":
     case "builderpie":
     case "builderprobability":
     case "buildervenn": {
       const values = Array.isArray(a.values) ? a.values.map(str) : [];
-      const count = id === "buildervenn" ? 4 : id === "builderprobability" ? 6 : Array.isArray(a.labels) && a.labels.length
-        ? Math.min(12, a.labels.length) : 3;
+      const count = id === "buildervenn" ? 4 : id === "builderprobability" ? 6 :
+        id === "buildermapping" ? a.domain?.length || 2 : id === "builderfactortree" ? a.parents?.length || 3 :
+        Array.isArray(a.labels) && a.labels.length ? Math.min(12, a.labels.length) : 3;
       const data = Array.from({ length: count }, (_, i) => values[i] ?? "");
       const cells = id === "buildervenn" ? [data] : id === "builderprobability"
         ? [data.slice(0, 2), data.slice(2, 4), data.slice(4)] : data.map((value) => [value]);
@@ -338,6 +343,8 @@ export const attrsWithGrid = (
       return { ...flatAttrs, rows: (flatAttrs.rows ?? []).map((row: Record<string, unknown>, r: number) => ({ ...row, values: cells[r] ?? [] })) };
     case "builderprobability":
       return { ...flatAttrs, values: cells.flat() };
+    case "builderfactortree":
+    case "buildermapping":
     case "builderbar":
     case "builderpie":
       return { ...flatAttrs, values: cells.map((_, r) => at(r, 0)) };

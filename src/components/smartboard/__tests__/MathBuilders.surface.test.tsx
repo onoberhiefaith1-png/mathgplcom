@@ -163,3 +163,25 @@ it("renders a base-division bracket, retains the operands and hides unanswered q
     host.remove();
   }
 });
+
+it("lets a student choose the endpoint of a mapping arrow without drawing the expected arrow first", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onCellChange = vi.fn();
+  try {
+    await act(async () => root.render(<StructureStage structureId="buildermapping"
+      structureAttrs={{ mathBuilder: "mappingDiagram", domain: ["A"], targets: ["1", "2"], values: ["2"] }}
+      cells={[[""]]} editable onCellChange={onCellChange}
+    />));
+    expect(host.querySelectorAll("svg line")).toHaveLength(0);
+    const slot = host.querySelector('button[data-sb-cell="0:0"]')!;
+    await act(async () => slot.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    const destination = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "2")!;
+    await act(async () => destination.click());
+    expect(onCellChange).toHaveBeenCalledExactlyOnceWith("0:0", "2");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
