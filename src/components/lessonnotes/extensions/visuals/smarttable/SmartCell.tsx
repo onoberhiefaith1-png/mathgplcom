@@ -14,6 +14,7 @@ interface Props {
   className?: string;
   minWidth?: number | string;
   ariaLabel?: string;
+  preserveText?: boolean;
   /** Smart Structure address (`r:c`). Lets the board map a click to a cell
    *  and lets the eraser clear exactly this value. */
   cellKey?: string;
@@ -27,6 +28,7 @@ export function SmartCell({
   className = "",
   minWidth = "2ch",
   ariaLabel,
+  preserveText = false,
   cellKey,
 }: Props) {
   const [editing, setEditing] = useState(false);
@@ -41,7 +43,7 @@ export function SmartCell({
 
   const commit = () => {
     const raw = buffer.trim();
-    if (!raw) { onChange(""); setEditing(false); return; }
+    if (!raw || preserveText) { onChange(raw); setEditing(false); return; }
     // Try to evaluate as an expression. If it succeeds, store the
     // numeric result. If not, keep the raw text (allows labels, "r1", etc).
     const r = evaluate(raw);

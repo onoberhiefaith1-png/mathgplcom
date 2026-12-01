@@ -72,3 +72,32 @@ it("shows retained bars and routes a Smart Board click to the selected answer ce
     host.remove();
   }
 });
+
+
+it("renders a decimal layout and a pie without exposing unset answers", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<StructureStage
+      structureId="buildervertical" structureAttrs={{
+        mathBuilder: "decimalArithmetic", fractionDigits: 2, rows: [{ role: "Result", rule: true, values: ["9", "1", "5"] }],
+      }}
+      cells={[["9", "", ""]]} lockedKeys={["0:0"]} editable
+    />));
+    expect(host.textContent).toBe("9.");
+    expect(host.querySelector<HTMLButtonElement>('button[data-sb-cell="0:0"]')?.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('button[data-sb-cell="0:1"]')?.disabled).toBe(false);
+
+    await act(async () => root.render(<StructureStage
+      structureId="builderpie" structureAttrs={{ mathBuilder: "pieChart", labels: ["Books", "Games"], values: ["180", "180"] }}
+      cells={[["180"], [""]]} lockedKeys={["0:0"]} editable
+    />));
+    expect(host.querySelectorAll("svg path")).toHaveLength(1);
+    expect(host.textContent).toContain("Total 180° of 360°");
+    expect(host.querySelector<HTMLButtonElement>('button[data-sb-cell="1:0"]')?.textContent).toBe("□");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

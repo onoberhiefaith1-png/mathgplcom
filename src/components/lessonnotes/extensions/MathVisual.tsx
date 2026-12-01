@@ -57,7 +57,7 @@ function MathVisualView({ node, updateAttributes, selected, deleteNode, editor, 
 
   // SmartChart is graph paper: render the wrapper as a block-level span
   // that fills the notebook column, not a fixed-width inline atom.
-  const fullWidth = family === "smartChart" || family === "builderBar" || family === "builderVenn";
+  const fullWidth = family === "smartChart" || family.startsWith("builder");
   const wrapperStyle: React.CSSProperties = fullWidth
     ? { display: "block", width: "100%", maxWidth: "100%" }
     : { width, maxWidth: "100%" };

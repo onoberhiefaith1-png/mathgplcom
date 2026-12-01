@@ -21,8 +21,17 @@ export const MATH_BUILDERS = [
   builder("hcfLadder", "HCF division ladder", "divisionLadder", { cols: 2 }),
   builder("primeLadder", "Prime factorisation ladder", "divisionLadder"),
   builder("longDivision", "Long division", "longDivision"),
+  builder("verticalAddition", "Vertical addition", "builderVertical"),
+  builder("verticalSubtraction", "Vertical subtraction", "builderVertical"),
+  builder("verticalMultiplication", "Vertical multiplication", "builderVertical"),
+  builder("baseAddition", "Number-base addition", "builderVertical", { radix: 2 }),
+  builder("baseSubtraction", "Number-base subtraction", "builderVertical", { radix: 2 }),
+  builder("baseMultiplication", "Number-base multiplication", "builderVertical", { radix: 2 }),
+  builder("decimalArithmetic", "Decimal arithmetic", "builderVertical"),
   builder("venn", "Two-set Venn diagram", "builderVenn", {}, "Relationships"),
+  builder("probabilityTree", "Two-stage probability tree", "builderProbability", {}, "Relationships"),
   builder("barChart", "Bar chart", "builderBar", {}, "Charts"),
+  builder("pieChart", "Pie chart", "builderPie", {}, "Charts"),
 ];
 
 export const mathBuilderById = (id: string | undefined) =>

@@ -7,6 +7,7 @@ import { MATH_BUILDERS } from "@/lib/lessonnotes/assets/mathBuilders";
 import { aiTextToNodes } from "@/lib/lessonnotes/aiToNodes";
 import { splitDirectives } from "@/lib/lessonnotes/ai/materializeDirectives";
 import { buildWorkspaceManifest } from "@/lib/lessonnotes/ai/toolManifest";
+import { isCellCorrect, type TableGroup } from "@/lib/smartboard/tableActivity";
 import { buildReservoirs } from "@/lib/smartboard/presentation";
 
 const mathBuilderExamples = () => [...buildWorkspaceManifest().matchAll(/\[\[tool:mathBuilder [^\]]+\]\]/g)]
@@ -107,6 +108,46 @@ describe("Math Builders", () => {
     expect(board.lines).toHaveLength(1);
     expect(board.lines[0].equation).toBe("25 ÷ 2");
     expect(board.lines[0].noteObjects?.map((item) => item.objId)).toEqual([object.objId]);
+  });
+
+  it("keeps carries, borrowed digits, and decimal places aligned and treats unused positions as structure", () => {
+    const addition = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalAddition" first="687" second="458"]]'))!;
+    expect(addition.cells).toEqual([["1", "1", "1", ""], ["", "6", "8", "7"], ["", "4", "5", "8"], ["1", "1", "4", "5"]]);
+    expect(defaultRetainedCells(addition)).toEqual(["1:1", "1:2", "1:3", "2:1", "2:2", "2:3"]);
+    expect(addition.staticCells).toContain("0:3");
+
+    const subtraction = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalSubtraction" first="1000" second="1"]]'))!;
+    expect(subtraction.cells[0]).toEqual(["0", "9", "9", "10"]);
+    expect(subtraction.cells.at(-1)).toEqual(["", "9", "9", "9"]);
+    const decimal = gridFromObject(objectFromExample('[[tool:mathBuilder kind="decimalArithmetic" operation="subtract" first="12.6" second="3.45"]]'))!;
+    expect(decimal.structureAttrs?.fractionDigits).toBe(2);
+    expect(decimal.cells.at(-1)).toEqual(["", "9", "1", "5"]);
+  });
+
+  it("marks the chosen base and preserves multiplication offsets, including zero rows", () => {
+    const multiplication = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalMultiplication" first="36" second="204"]]'))!;
+    expect(multiplication.cells.slice(2)).toEqual([
+      ["", "1", "4", "4"], ["", "", "0", ""], ["7", "2", "", ""], ["7", "3", "4", "4"],
+    ]);
+    const binary = gridFromObject(objectFromExample('[[tool:mathBuilder kind="baseSubtraction" first="1000" second="11" base="2"]]'))!;
+    expect(binary.cells[0]).toEqual(["0", "1", "1", "10"]);
+    const group = { grid: binary } as TableGroup;
+    expect(isCellCorrect(group, { "0:3": "010" }, "0:3")).toBe(true);
+    expect(isCellCorrect(group, { "0:3": "5+5" }, "0:3")).toBe(false);
+    expect(splitDirectives('[[tool:mathBuilder kind="baseAddition" first="102" second="1" base="2"]]').every((entry) => entry.kind === "text")).toBe(true);
+  });
+
+  it("keeps branch probabilities in sibling pairs and checks valid pie angles", () => {
+    const tree = gridFromObject(objectFromExample('[[tool:mathBuilder kind="probabilityTree" labels="H|T|H|T|H|T" probabilities="1/3|2/3|1/4|3/4|1|0"]]'))!;
+    expect(tree.cells).toEqual([["1/3", "2/3"], ["1/4", "3/4"], ["1", "0"]]);
+    expect(isCellCorrect({ grid: tree } as TableGroup, { "0:0": "2/6" }, "0:0")).toBe(true);
+    const pie = gridFromObject(objectFromExample('[[tool:mathBuilder kind="pieChart" labels="A|B|C" angles="180|97.5|82.5"]]'))!;
+    expect(pie.cells).toEqual([["180"], ["97.5"], ["82.5"]]);
+    const bad = [
+      '[[tool:mathBuilder kind="pieChart" labels="A|B" angles="90|180"]]',
+      '[[tool:mathBuilder kind="probabilityTree" labels="H|T|H|T|H|T" probabilities="1/3|1/3|1|0|1|0"]]',
+    ];
+    for (const directive of bad) expect(splitDirectives(directive).every((entry) => entry.kind === "text")).toBe(true);
   });
 
   it("rejects invalid parameter sets without inserting broken builders", () => {

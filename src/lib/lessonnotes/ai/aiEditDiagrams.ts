@@ -1131,7 +1131,7 @@ export function placeComputedDiagram(input: {
   let body = input.body ?? source;
   const instruction = placementInstruction(input.section, source);
   const figure = recognisedFigure(source, instruction);
-  const hasChartBuilder = /\[\[tool:mathBuilder\s+[^\]]*\bkind\s*=\s*(?:"(?:barChart|venn)"|'(?:barChart|venn)'|(?:barChart|venn)(?=\s|\]))/i.test(body);
+  const hasChartBuilder = /\[\[tool:mathBuilder\s+[^\]]*\bkind\s*=\s*(?:"(?:barChart|venn|pieChart|probabilityTree)"|'(?:barChart|venn|pieChart|probabilityTree)'|(?:barChart|venn|pieChart|probabilityTree)(?=\s|\]))/i.test(body);
   const chart = figure || hasChartBuilder ? null : recogniseChart(source);
   if (chart && "insufficient" in chart) {
     return {

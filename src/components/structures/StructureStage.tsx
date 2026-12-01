@@ -14,6 +14,8 @@
 // student sees is byte-for-byte the layout the teacher created.
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { PieBuilder, ProbabilityTreeBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/TreeAndPieBuilders";
+import { VerticalWorkingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/VerticalWorkingBuilder";
 import { BarBuilder, VennBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/MathBuilderVisuals";
 import { LongDivision } from "@/components/lessonnotes/extensions/visuals/arithmetic/LongDivision";
 import { DivisionLadder } from "@/components/lessonnotes/extensions/visuals/arithmetic/DivisionLadder";
@@ -34,6 +36,9 @@ const ASSETS: Record<string, React.ComponentType<{
   placevaluechart: PlaceValueChart,
   buildervenn: VennBuilder,
   builderbar: BarBuilder,
+  builderpie: PieBuilder,
+  builderprobability: ProbabilityTreeBuilder,
+  buildervertical: VerticalWorkingBuilder,
 };
 
 export const canRenderStructure = (structureId?: string | null): boolean =>

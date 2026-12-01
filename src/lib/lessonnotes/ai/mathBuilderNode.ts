@@ -1,3 +1,4 @@
+import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
 import { mathBuilderById } from "@/lib/lessonnotes/assets/mathBuilders";
 
 const cells = (input?: string) => (input ?? "").split("|").map((value) => value.trim());
@@ -36,12 +37,23 @@ function longDivisionWorking(dividend: string[], divisor: bigint) {
   return { quotientDigits, workingRows };
 }
 
+const decimal = (value: string) => /^\d+(?:\.\d+)?$/.test(value);
+function probability(value: string): number {
+  const [numerator, denominator = "1", extra] = value.split("/").map((part) => part.trim());
+  if (extra !== undefined || !decimal(numerator) || !decimal(denominator) || Number(denominator) === 0) return NaN;
+  return Number(numerator) / Number(denominator);
+}
+
 export function mathBuilderNode(params: Record<string, string>) {
   const builder = mathBuilderById(params.kind);
   if (builder?.render.kind !== "visual") return null;
   const attrs = { ...builder.render.attrs };
   const kind = attrs.mathBuilder;
-  if (kind === "baseConversion") {
+  if (builder.render.visual === "builderVertical") {
+    const working = verticalWorking(String(kind), params);
+    if (!working) return null;
+    Object.assign(attrs, working);
+  } else if (kind === "baseConversion") {
     const { base = "", decimal = "" } = params;
     const radix = Number(base);
     if (!integer(base) || radix < 2 || radix > 36 || !integer(decimal)) return null;
@@ -59,6 +71,24 @@ export function mathBuilderNode(params: Record<string, string>) {
         values.length !== 4 || values.some((value) => !integer(value))) return null;
     attrs.labels = labels;
     attrs.values = values;
+  } else if (kind === "probabilityTree") {
+    const labels = cells(params.labels);
+    const values = cells(params.probabilities);
+    const probabilities = values.map(probability);
+    if (labels.length !== 6 || labels.some((label) => !label) || values.length !== 6 ||
+      probabilities.some((value) => !Number.isFinite(value) || value < 0 || value > 1)) return null;
+    if ([0, 2, 4].some((i) => Math.abs(probabilities[i] + probabilities[i + 1] - 1) > 1e-10)) return null;
+    attrs.labels = labels;
+    attrs.values = values;
+  } else if (kind === "pieChart") {
+    const labels = cells(params.labels);
+    const angles = cells(params.angles);
+    if (labels.length < 2 || labels.length > 12 || labels.some((label) => !label) ||
+      angles.length !== labels.length || angles.some((value) => !decimal(value) || Number(value) > 360) ||
+      Math.abs(angles.reduce((sum, angle) => sum + Number(angle), 0) - 360) > 1e-8) return null;
+    attrs.labels = labels;
+    attrs.values = angles.map((value) => String(Number(value)));
+    attrs.colors = cells(params.colors);
   } else if (kind === "barChart") {
     const labels = cells(params.labels);
     const values = cells(params.values);
