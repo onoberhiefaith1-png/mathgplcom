@@ -1,3 +1,4 @@
+import { isMcqAnswerLabel } from "./inlineMcq.ts";
 // OUTPUT HYGIENE — deterministic presentation cleaner.
 //
 // The teacher must NEVER see raw syntax: markdown, JSON envelopes, code
@@ -152,7 +153,13 @@ const stripTagsAndPlaceholders = (s: string): string => {
   out = out.replace(/\[(?:insert|your|add|todo|placeholder|tbd|fill)[^\]\n]*\]/gi, "");
   out = out.replace(/\bTODO\b:?/g, "");
   // Internal role/label prefixes at line start.
-  out = out.replace(/^[ \t]*(?:Solution|Answer|Problem|Question|Reasoning|Output|Response|Note to self)\s*:\s*/gim, "");
+  // A declared multiple-choice answer ("Answer: C") is content, never an AI label.
+  out = out.replace(/^[ \t]*(?:Solution|Answer|Problem|Question|Reasoning|Output|Response|Note to self)\s*:\s*/gim,
+    (label: string, offset: number, all: string) => {
+      if (!/^\s*answer/i.test(label)) return "";
+      const end = all.indexOf("\n", offset);
+      return isMcqAnswerLabel(all.slice(offset, end < 0 ? undefined : end)) ? label : "";
+    });
   // Stray XML-ish markers our own prompts use internally.
   out = out.replace(/\b(?:ACTIVE_QUESTION|QUESTION_LOCK|LESSON SO FAR|HIDDEN DRAFT)\b\s*:?\s*/g, "");
   return out;
