@@ -36,6 +36,7 @@ import ChatGptLiveLink from "@/components/chatgpt/ChatGptLiveLink";
 import { NavHistoryProvider } from "@/lib/nav/NavHistory";
 import GlobalBackButton from "@/components/common/GlobalBackButton";
 import YouTubeDock from "@/components/academia/YouTubeDock";
+import { useMcqEmbed } from "@/lib/academia/mcq/embed";
 import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { LanguageProvider } from "@/lib/i18n/LanguageProvider";
 import { AppearanceProvider } from "@/lib/theme/AppearanceProvider";
@@ -152,6 +153,8 @@ function RootShell({ children }: { children: React.ReactNode }) {
 }
 
 function RootComponent() {
+  // NB-9: inside an MCQ question's activity frame, only the page shows.
+  const mcqEmbed = useMcqEmbed();
   const { queryClient } = Route.useRouteContext();
   // Editor node views let ProseMirror re-parent DOM React also owns; guard the
   // commit phase so a moved node can never blank the app.
@@ -243,11 +246,11 @@ function RootComponent() {
 
               <ImpersonationBanner />
               <IdleSignOutWatcher />
-              <FullscreenToggle />
+              {!mcqEmbed && <FullscreenToggle />}
               <GlobalSoundtrack />
               <ConnectionIndicator />
               <StabilityWatchdog />
-              <AppUpdatePrompt />
+              {!mcqEmbed && <AppUpdatePrompt />}
 
 
               <NavHistoryProvider>
@@ -256,12 +259,12 @@ function RootComponent() {
                     <Outlet />
                   </AuraDock>
                   <AppThemeFallback />
-                  <GlobalBackButton />
+                  {!mcqEmbed && <GlobalBackButton />}
                   {/* NB-9: one shared YouTube player (Practice split / mini). */}
                   <YouTubeDock />
-                  <QuickActionBar />
-                  <MathGPLTutor />
-                  <ChatGptLiveLink />
+                  {!mcqEmbed && <QuickActionBar />}
+                  {!mcqEmbed && <MathGPLTutor />}
+                  {!mcqEmbed && <ChatGptLiveLink />}
                 </PageGuideProvider>
               </NavHistoryProvider>
 

@@ -5,7 +5,8 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import type { AcademiaActivity } from "@/lib/academia/api";
-import type { McqSolution } from "./core";
+import type { McqQuestion, McqQuestionActivityLink, McqSolution } from "./core";
+import { canAddActivityToMcq, canEditMcqLink, linkDeniedReason, type LinkActor } from "./linkPermissions";
 
 // academia_mcq_links arrives with migration 20261201090000; until the
 // generated types catch up, address it through an untyped handle.
@@ -111,35 +112,124 @@ export function linksByQuestion(rows: McqActivityLink[]): Map<number, McqActivit
 }
 
 // ── data access ──────────────────────────────────────────────────────────
+// Links live in academia_mcq_links once migration 20261201090000 is applied.
+// Until then (or if that table is unavailable) they are kept on the paper's
+// own question (questions[n].activityLink), the same place the lesson-note
+// solution is kept, so linking still works. Both are read and merged.
+
+const isMissingTable = (error: { message?: string; code?: string } | null | undefined) =>
+  !!error && (error.code === "42P01" || error.code === "PGRST205" ||
+    (/academia_mcq_links/.test(error.message ?? "") && /(does not exist|schema cache|not find)/i.test(error.message ?? "")));
+
+async function currentUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getUser();
+  return data?.user?.id ?? null;
+}
+
+type PaperRow = { id: string; subject_id: string; created_by?: string | null; questions: McqQuestion[] };
+async function loadPaperRow(paperId: string): Promise<PaperRow | null> {
+  const { data, error } = await db.from("academia_mcq_papers").select("id, subject_id, created_by, questions").eq("id", paperId).maybeSingle();
+  if (error) throw new Error(error.message || "The MCQ set could not be loaded.");
+  return (data as PaperRow | null) ?? null;
+}
+
+/** Links kept on the paper's questions (fallback store). */
+export function paperQuestionLinks(paperId: string, questions: McqQuestion[] | null | undefined): McqActivityLink[] {
+  return (questions ?? [])
+    .filter((q) => q.activityLink?.activity_id)
+    .map((q) => ({
+      id: `paper:${paperId}:${q.n}`,
+      paper_id: paperId,
+      question_n: q.n,
+      activity_id: q.activityLink!.activity_id,
+      sides: normalizeSides(q.activityLink!.sides),
+      created_by: q.activityLink!.created_by ?? null,
+      created_at: q.activityLink!.created_at,
+    }));
+}
+
+/** Table rows win; paper-kept links fill the questions the table lacks. */
+export function mergeLinks(tableRows: McqActivityLink[], paperRows: McqActivityLink[]): McqActivityLink[] {
+  const seen = new Set(tableRows.map((r) => r.question_n));
+  return [...tableRows, ...paperRows.filter((r) => !seen.has(r.question_n))];
+}
+
+/** Write questions[n].activityLink; null clears it. Verifies the write landed. */
+export function withActivityLink(questions: McqQuestion[], n: number, link: McqQuestionActivityLink | null): McqQuestion[] {
+  if (!questions.some((q) => q.n === n)) throw new Error(`Question ${n} is not in this MCQ set.`);
+  return questions.map((q) => (q.n === n ? { ...q, activityLink: link } : q));
+}
+
+async function savePaperLink(paper: PaperRow, n: number, link: McqQuestionActivityLink | null) {
+  const questions = withActivityLink(paper.questions ?? [], n, link);
+  const { data, error } = await db.from("academia_mcq_papers")
+    .update({ questions, updated_at: new Date().toISOString() }).eq("id", paper.id).select("id");
+  if (error) throw new Error(error.message || "The link could not be saved.");
+  // Row security can silently skip the update: never report a save that did not happen.
+  if (!Array.isArray(data) || data.length === 0) throw new Error("You can only add to MCQ sets you created.");
+}
 
 /** Create or replace the activity linked to one paper question. */
-export async function linkActivityToMcq(paperId: string, n: number, activityId: string, sides: readonly McqLinkSide[] = MCQ_LINK_SIDES): Promise<McqActivityLink> {
+export async function linkActivityToMcq(
+  paperId: string,
+  n: number,
+  activityId: string,
+  sides: readonly McqLinkSide[] = MCQ_LINK_SIDES,
+  actor?: LinkActor,
+): Promise<McqActivityLink> {
   if (!paperId || !activityId || !Number.isInteger(n) || n < 1) throw new Error("Choose a paper and a question first.");
+  const userId = actor?.userId ?? (await currentUserId());
+  const who: LinkActor = { userId, isSchoolAdmin: !!actor?.isSchoolAdmin };
+  const [paper, activityRes] = await Promise.all([
+    loadPaperRow(paperId),
+    db.from("academia_activities").select("id, created_by").eq("id", activityId).maybeSingle(),
+  ]);
+  if (!paper) throw new Error("This MCQ set is no longer available.");
+  const activity = activityRes?.data as { id: string; created_by?: string | null } | null;
+  if (!activity) throw new Error("This activity is no longer available.");
+  const existing = (await listMcqLinks(paperId, paper.questions)).find((l) => l.question_n === n) ?? null;
+  const denied = linkDeniedReason(who, activity, paper, existing);
+  if (denied) throw new Error(denied);
+  const clean = normalizeSides(sides);
+
   const { data, error } = await db
     .from("academia_mcq_links")
-    .upsert({ paper_id: paperId, question_n: n, activity_id: activityId, sides: normalizeSides(sides) }, { onConflict: "paper_id,question_n" })
+    .upsert({ paper_id: paperId, question_n: n, activity_id: activityId, sides: clean }, { onConflict: "paper_id,question_n" })
     .select("*")
     .single();
-  if (error) {
-    if (/academia_mcq_links/.test(error.message ?? "") && /(does not exist|schema cache)/i.test(error.message ?? "")) {
-      throw new Error("Linking to MCQ needs the latest database update (migration 20261201090000). Ask the school admin to apply it.");
-    }
+  if (!error && data) return { ...(data as McqActivityLink), sides: normalizeSides((data as McqActivityLink).sides) };
+  if (error && !isMissingTable(error)) {
+    if (/row-level security|permission denied/i.test(error.message ?? "")) throw new Error("You can only add activities you created to MCQ sets you created.");
     throw new Error(error.message || "The link could not be saved.");
   }
-  return { ...(data as McqActivityLink), sides: normalizeSides((data as McqActivityLink).sides) };
+  // Table not there yet: keep the link on the paper's question.
+  const link: McqQuestionActivityLink = { activity_id: activityId, sides: clean, created_by: userId, created_at: new Date().toISOString() };
+  await savePaperLink(paper, n, link);
+  return { id: `paper:${paperId}:${n}`, paper_id: paperId, question_n: n, ...link };
 }
 
-export async function unlinkMcqQuestion(paperId: string, n: number) {
+export async function unlinkMcqQuestion(paperId: string, n: number, actor?: LinkActor) {
+  const userId = actor?.userId ?? (await currentUserId());
+  const who: LinkActor = { userId, isSchoolAdmin: !!actor?.isSchoolAdmin };
+  const paper = await loadPaperRow(paperId);
+  if (!paper) return;
+  const existing = (await listMcqLinks(paperId, paper.questions)).find((l) => l.question_n === n) ?? null;
+  if (!canEditMcqLink(who, existing)) throw new Error("Only the teacher who linked this question, or a school admin, can remove it.");
   const { error } = await db.from("academia_mcq_links").delete().eq("paper_id", paperId).eq("question_n", n);
-  if (error) throw new Error(error.message);
+  if (error && !isMissingTable(error)) throw new Error(error.message);
+  if (paper.questions?.some((q) => q.n === n && q.activityLink)) await savePaperLink(paper, n, null);
 }
 
-/** Every link on one paper. A missing table (migration not applied) reads as none. */
-export async function listMcqLinks(paperId: string): Promise<McqActivityLink[]> {
+/** Every link on one paper (table + paper-kept). */
+export async function listMcqLinks(paperId: string, knownQuestions?: McqQuestion[]): Promise<McqActivityLink[]> {
   if (!paperId) return [];
   const { data, error } = await db.from("academia_mcq_links").select("*").eq("paper_id", paperId);
-  if (error) return [];
-  return ((data ?? []) as McqActivityLink[]).map((row) => ({ ...row, sides: normalizeSides(row.sides) }));
+  const tableRows = error ? [] : ((data ?? []) as McqActivityLink[]).map((row) => ({ ...row, sides: normalizeSides(row.sides) }));
+  let questions = knownQuestions;
+  if (!questions) {
+    try { questions = (await loadPaperRow(paperId))?.questions ?? []; } catch { questions = []; }
+  }
+  return mergeLinks(tableRows, paperQuestionLinks(paperId, questions));
 }
 
 /** The linked activities that still exist and that this user can read. */
@@ -159,4 +249,25 @@ export async function orgOfActivity(activityId: string): Promise<string | null> 
   if (!row?.session_id) return null;
   const { data } = await db.rpc("academia_org_of_session", { _session: row.session_id });
   return (data as string | null) ?? null;
+}
+
+/** Who is linking, for the UI rules (RLS repeats them on the server). */
+export async function loadLinkActor(orgId: string | null): Promise<LinkActor> {
+  const userId = await currentUserId();
+  if (!userId || !orgId) return { userId, isSchoolAdmin: false };
+  const [owner, manager] = await Promise.all([
+    db.rpc("is_org_owner", { _org_id: orgId }),
+    db.rpc("staff_is_manager", { _org: orgId }),
+  ]);
+  return { userId, isSchoolAdmin: owner?.data === true || manager?.data === true };
+}
+
+/** Add to MCQ access for one activity: its creator or a school admin. */
+export async function loadMcqLinkAccess(activityId: string): Promise<{ actor: LinkActor; canAdd: boolean; orgId: string | null }> {
+  const [{ data: row }, orgId] = await Promise.all([
+    db.from("academia_activities").select("id, created_by").eq("id", activityId).maybeSingle(),
+    orgOfActivity(activityId),
+  ]);
+  const actor = await loadLinkActor(orgId);
+  return { actor, orgId, canAdd: !!row && canAddActivityToMcq(actor, row as { created_by?: string | null }) };
 }

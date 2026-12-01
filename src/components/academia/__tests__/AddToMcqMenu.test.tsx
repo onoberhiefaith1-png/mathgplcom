@@ -34,8 +34,8 @@ describe("Add game → Add to MCQ", () => {
     await act(async () => menu()!.click());
     expect([...document.querySelectorAll("[role='menuitem']")].map((e) => e.textContent)).toEqual(["Add to MCQ"]);
   });
-  it("is hidden from students", async () => {
-    await render({ variant: "menu", canEdit: false, onAddToMcq: () => undefined });
+  it("is hidden from students and other teachers (no onAddToMcq given)", async () => {
+    await render({ variant: "menu", canEdit: false });
     expect(menu()).toBeNull();
   });
   it("keeps the old behaviour when not offered", async () => {

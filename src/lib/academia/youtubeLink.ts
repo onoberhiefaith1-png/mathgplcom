@@ -51,11 +51,17 @@ export function youtubePlayerSrc(embedUrl: string): string {
 
 /** YouTube is a Practice aid: the Practice page offers it, Play never does. */
 export function practiceYoutubeFor(
-  activity: { practice_youtube_url?: string | null } | null | undefined,
+  activity: { practice_youtube_url?: string | null; practice_video?: unknown } | null | undefined,
   mode: "practice" | "play",
 ): string | null {
   if (mode !== "practice") return null;
-  return youtubeEmbedUrl(activity?.practice_youtube_url ?? null);
+  const kept = (activity?.practice_video as { youtubeUrl?: string | null } | null | undefined)?.youtubeUrl ?? null;
+  return youtubeEmbedUrl(activity?.practice_youtube_url ?? kept);
+}
+
+/** The saved Practice link, wherever it is kept (column or video settings). */
+export function savedPracticeYoutube(activity: { practice_youtube_url?: string | null; practice_video?: unknown } | null | undefined): string | null {
+  return practiceYoutubeFor(activity, "practice");
 }
 
 /** Routes where the shared player may keep sounding: never inside Play. */

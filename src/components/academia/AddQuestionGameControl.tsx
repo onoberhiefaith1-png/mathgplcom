@@ -38,7 +38,7 @@ export function AddQuestionGameControl({
   onSave: (gameId: string) => Promise<void>;
   /** toolbar: Smartboard button. menu: the question page's three-dot menu. */
   variant?: "toolbar" | "menu";
-  /** NB-9: Add game → Add to MCQ (any activity kind the teacher may edit). */
+  /** NB-9: Add game → Add to MCQ. Given only to the activity's creator or a school admin. */
   onAddToMcq?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -58,7 +58,8 @@ export function AddQuestionGameControl({
   }, [open, currentGameId, onReloadGames]);
 
   const showGame = showAddGameControl({ eligible, canEdit });
-  const showMcq = !!onAddToMcq && canEdit;
+  // The caller passes onAddToMcq only to the activity's creator or a school admin.
+  const showMcq = !!onAddToMcq;
   if (!showGame && !showMcq) return null;
 
   const actionLabel = gameActionLabel(currentGameId);

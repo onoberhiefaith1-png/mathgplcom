@@ -8,7 +8,7 @@ import { withSolution, type McqAnswers, type McqQuestion, type McqSolution } fro
 // types catch up, address them through an untyped handle.
 const db = supabase as unknown as { from: (t: string) => any; rpc: (f: string, a: object) => any };
 
-export interface McqPaper { id: string; subject_id: string; title: string; questions: McqQuestion[]; source_notebook_id: string | null }
+export interface McqPaper { id: string; subject_id: string; title: string; questions: McqQuestion[]; source_notebook_id: string | null; created_by?: string | null }
 export interface McqAttempt { id: string; paper_id: string; answers: McqAnswers; correct: number; incorrect: number; unanswered: number; total: number; submitted_at: string }
 
 export async function subjectInfo(subjectId: string) {

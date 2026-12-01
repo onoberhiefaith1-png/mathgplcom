@@ -3,7 +3,10 @@
 export interface McqOption { label: string; text: string }
 /** A lesson-note solution (Floating Numbers lines) linked to one MCQ question. */
 export interface McqSolution { lines: unknown[]; questionText?: string | null; objects?: unknown[] | null; notebookId?: string | null; subsectionId?: string | null }
-export interface McqQuestion { n: number; text: string; options: McqOption[]; answer: string | null; solution?: McqSolution | null }
+export interface McqQuestion { n: number; text: string; options: McqOption[]; answer: string | null; solution?: McqSolution | null;
+  /** NB-9: Add to MCQ — the Academia activity this question opens (kept on the paper). */
+  activityLink?: McqQuestionActivityLink | null }
+export interface McqQuestionActivityLink { activity_id: string; sides: ("practice" | "play")[]; created_by: string | null; created_at: string }
 
 /** Link (or replace) a solution on question n; the question text never changes. */
 export function withSolution(questions: McqQuestion[], n: number, solution: McqSolution): McqQuestion[] {

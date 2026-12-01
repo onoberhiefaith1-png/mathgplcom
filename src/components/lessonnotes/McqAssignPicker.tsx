@@ -13,7 +13,8 @@ import { InstantPickList } from "@/components/common/InstantPickList";
 import { toast } from "@/hooks/use-toast";
 import { academiaForOrg, loadAcademiaTree, mySubjectIds, type AcademiaRow } from "@/lib/academia/api";
 import { linkSolution, listPapers, type McqPaper } from "@/lib/academia/mcq/api";
-import { linkActivityToMcq, listMcqLinks, type McqLinkSide } from "@/lib/academia/mcq/links";
+import { linkActivityToMcq, listMcqLinks, loadLinkActor, type McqActivityLink, type McqLinkSide } from "@/lib/academia/mcq/links";
+import { canEditMcqLink, linkablePapers, type LinkActor } from "@/lib/academia/mcq/linkPermissions";
 
 type Tree = Awaited<ReturnType<typeof loadAcademiaTree>>;
 
@@ -30,7 +31,10 @@ const McqAssignPicker = ({ notebookId, subsectionId, orgId, onDone, activityId, 
 }) => {
   const activityMode = !!activityId;
   const [sides, setSides] = useState<McqLinkSide[]>(activitySides ?? ["practice", "play"]);
-  const [linked, setLinked] = useState<Map<number, string>>(new Map());
+  const [linked, setLinked] = useState<Map<number, McqActivityLink>>(new Map());
+  // Path (b): a school admin sees every subject and MCQ set; a teacher only
+  // their subjects and the MCQ sets they created.
+  const [actor, setActor] = useState<LinkActor | null>(null);
   const [academia, setAcademia] = useState<AcademiaRow | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
   const [mine, setMine] = useState<Set<string>>(new Set());
@@ -49,13 +53,17 @@ const McqAssignPicker = ({ notebookId, subsectionId, orgId, onDone, activityId, 
     (async () => {
       try {
         const a = await academiaForOrg(orgId);
-        const [t, ids] = await Promise.all([a ? loadAcademiaTree(a.id) : Promise.resolve(null), mySubjectIds()]);
+        const [t, ids, who] = await Promise.all([
+          a ? loadAcademiaTree(a.id) : Promise.resolve(null),
+          mySubjectIds(),
+          activityMode ? loadLinkActor(orgId) : Promise.resolve(null),
+        ]);
         if (!live) return;
-        setAcademia(a); setTree(t); setMine(new Set(ids));
+        setAcademia(a); setTree(t); setMine(new Set(ids)); setActor(who);
       } finally { if (live) setLoading(false); }
     })();
     return () => { live = false; };
-  }, [orgId]);
+  }, [orgId, activityMode]);
 
   useEffect(() => {
     setPapers([]); setPaperId(""); setRange(null); setN(null);
@@ -70,16 +78,20 @@ const McqAssignPicker = ({ notebookId, subsectionId, orgId, onDone, activityId, 
     if (!activityMode || !paperId) return;
     let live = true;
     void listMcqLinks(paperId).then((rows) => {
-      if (live) setLinked(new Map(rows.map((r) => [r.question_n, r.activity_id])));
+      if (live) setLinked(new Map(rows.map((r) => [r.question_n, r])));
     });
     return () => { live = false; };
   }, [activityMode, paperId]);
 
+  const isAdmin = !!actor?.isSchoolAdmin;
   const subjects = useMemo(
-    () => (tree?.subjects ?? []).filter((s) => s.class_id === classId && mine.has(s.id)),
-    [tree, classId, mine],
+    () => (tree?.subjects ?? []).filter((s) => s.class_id === classId && (isAdmin || mine.has(s.id))),
+    [tree, classId, mine, isAdmin],
   );
-  const paper = papers.find((p) => p.id === paperId) ?? null;
+  const shownPapers = activityMode && actor ? linkablePapers(actor, papers) : papers;
+  const paper = shownPapers.find((p) => p.id === paperId) ?? null;
+  const existing = n != null ? linked.get(n) ?? null : null;
+  const lockedByOther = activityMode && !!actor && !!existing && !canEditMcqLink(actor, existing);
   const qs = paper?.questions ?? [];
   const ranges = Math.ceil(qs.length / 10);
   const inRange = range == null ? [] : qs.slice(range * 10, range * 10 + 10);
@@ -94,7 +106,7 @@ const McqAssignPicker = ({ notebookId, subsectionId, orgId, onDone, activityId, 
     setBusy(true);
     try {
       if (activityMode && activityId) {
-        await linkActivityToMcq(paper.id, n, activityId, sides);
+        await linkActivityToMcq(paper.id, n, activityId, sides, actor ?? undefined);
         toast({ title: "Added to MCQ", description: `Question ${n} of "${paper.title}" now opens this activity from its Solution menu.` });
       } else {
         if (!subsectionId) return;
@@ -111,7 +123,7 @@ const McqAssignPicker = ({ notebookId, subsectionId, orgId, onDone, activityId, 
     <div className="space-y-3">
       <InstantPickList label="Class" value={classId} items={tree?.classes ?? []} empty="No classes yet" onChange={(v) => { setClassId(v); setSubjectId(""); }} />
       <InstantPickList label="Subject" value={subjectId} items={subjects} empty={classId ? "No subjects assigned to you" : "Choose a class first"} disabled={!classId} onChange={setSubjectId} />
-      <InstantPickList label="Paper" value={paperId} items={papers.map((p) => ({ id: p.id, name: p.title }))} empty={subjectId ? "No papers on this subject yet" : "Choose a subject first"} disabled={!subjectId} onChange={(v) => { setPaperId(v); setRange(null); setN(null); }} />
+      <InstantPickList label="Paper" value={paperId} items={shownPapers.map((p) => ({ id: p.id, name: p.title }))} empty={subjectId ? (activityMode && !isAdmin ? "You haven't created an MCQ set on this subject yet" : "No papers on this subject yet") : "Choose a subject first"} disabled={!subjectId} onChange={(v) => { setPaperId(v); setRange(null); setN(null); }} />
       {paper && (
         <div className="space-y-2">
           <Label>Which question? ({qs.length} in this paper)</Label>
@@ -129,7 +141,7 @@ const McqAssignPicker = ({ notebookId, subsectionId, orgId, onDone, activityId, 
                 <li key={q.n}>
                   <button type="button" onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); setN(q.n); } }} onClick={() => setN(q.n)}
                     className={`w-full rounded px-2 py-1.5 text-left text-sm ${n === q.n ? "bg-primary/10 font-semibold text-primary" : "hover:bg-muted"}`}>
-                    {q.n}. {q.text.slice(0, 90)}{q.solution ? " · has solution" : ""}{activityMode && linked.has(q.n) ? (linked.get(q.n) === activityId ? " · linked to this activity" : " · has an activity") : ""}
+                    {q.n}. {q.text.slice(0, 90)}{q.solution ? " · has solution" : ""}{activityMode && linked.has(q.n) ? (linked.get(q.n)!.activity_id === activityId ? " · linked to this activity" : " · has an activity") : ""}
                   </button>
                 </li>
               ))}
@@ -151,10 +163,13 @@ const McqAssignPicker = ({ notebookId, subsectionId, orgId, onDone, activityId, 
           </div>
         </fieldset>
       )}
-      {activityMode && n != null && linked.has(n) && linked.get(n) !== activityId && (
+      {activityMode && existing && existing.activity_id !== activityId && !lockedByOther && (
         <p className="text-xs text-muted-foreground">Question {n} already opens another activity. Saving replaces it with this one.</p>
       )}
-      <Button className="w-full" onClick={submit} disabled={busy || !paper || n == null || (activityMode && !sides.length)}>
+      {lockedByOther && (
+        <p className="text-xs text-destructive" role="alert">Another teacher linked question {n}. Only they or a school admin can change it.</p>
+      )}
+      <Button className="w-full" onClick={submit} disabled={busy || !paper || n == null || (activityMode && (!sides.length || !actor || lockedByOther))}>
         {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {activityMode ? "Add to MCQ" : "Link solution"}{n != null ? ` ${activityMode ? "question" : "to question"} ${n}` : ""}
       </Button>
     </div>

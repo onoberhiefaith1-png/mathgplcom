@@ -1,16 +1,18 @@
 /**
- * NB-9: one MCQ question's Solution menu.
- * - Floating: the lesson-note solution (path a), drawn inline as before.
- * - Practice / Play: the Academia activity linked with "Add to MCQ" (path b).
- *   Practice opens that activity's Smartboard, Play its Game; both can open
- *   full screen and their Back returns to this question.
- * - A linked activity that was deleted (or is not visible) shows a message.
- * With only a Floating solution the button toggles it directly, as before.
+ * NB-9: one MCQ question's Solution.
+ * - From a lesson note (Floating solution): "Solution" opens the Floating
+ *   Numbers Smartboard inline, exactly as before.
+ * - With an Academia activity linked ("Add to MCQ"): the REAL Academia pages
+ *   open in that same region — first the activity's card with its Practice /
+ *   Play, then the real Practice Smartboard (with its YouTube split) or the
+ *   real Game. A full-screen toggle enlarges the region; "Back to the
+ *   question" closes it. The MCQ page itself never navigates away, so the
+ *   chosen answer stays.
+ * - A linked activity that was removed shows a clear message.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Gamepad2, Loader2, Maximize2, PenLine, Sigma } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowLeft, Loader2, Maximize2, Minimize2, PenLine } from "lucide-react";
 import McqSolutionBoard from "@/components/academia/mcq/McqSolutionBoard";
 import type { AcademiaActivity } from "@/lib/academia/api";
 import type { McqQuestion } from "@/lib/academia/mcq/core";
@@ -19,14 +21,10 @@ import {
   listMcqLinks,
   loadLinkedActivities,
   solutionChoices,
-  solutionHref,
   showSolutionButton,
   type McqActivityLink,
-  type McqLinkSide,
 } from "@/lib/academia/mcq/links";
-import { withReturn } from "@/lib/academia/mcq/returnState";
-
-const FULLSCREEN_PREF = "mcq-solution-fullscreen";
+import { embeddedActivityHref, MCQ_EMBED_FRAME } from "@/lib/academia/mcq/embed";
 
 /** Links + linked activities for one paper (none offline / without a paper). */
 export function useMcqLinks(paperId: string | null | undefined) {
@@ -50,98 +48,125 @@ export function useMcqLinks(paperId: string | null | undefined) {
   };
 }
 
-export default function McqSolutionMenu({ question, link, activity, returnPath, onLeave, navigate }: {
+type Panel = null | "floating" | "activity";
+
+/** The real Academia activity pages, in the Smartboard's region. */
+export function McqActivityRegion({ activity, onClose }: { activity: Pick<AcademiaActivity, "id" | "kind" | "title">; onClose: () => void }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [full, setFull] = useState(false);
+  const [native, setNative] = useState(false);
+  useEffect(() => {
+    const sync = () => {
+      const on = !!document.fullscreenElement && document.fullscreenElement === box.current;
+      setNative(on);
+      if (!on) setFull((f) => (native ? false : f));
+    };
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, [native]);
+  useEffect(() => () => { if (document.fullscreenElement && document.fullscreenElement === box.current) void document.exitFullscreen?.(); }, []);
+
+  const toggleFull = async () => {
+    const el = box.current;
+    if (!el) return;
+    if (full || native) {
+      if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => undefined);
+      setFull(false);
+      return;
+    }
+    setFull(true);
+    // Real full screen where the browser allows it; otherwise the region fills the window.
+    await el.requestFullscreen?.().catch(() => undefined);
+  };
+  const close = async () => {
+    if (document.fullscreenElement) await document.exitFullscreen?.().catch(() => undefined);
+    setFull(false);
+    onClose();
+  };
+
+  return (
+    <div
+      ref={box}
+      data-testid="mcq-activity-region"
+      data-full={full || native ? "1" : "0"}
+      className={full || native
+        ? "fixed inset-0 z-[120] flex flex-col bg-background"
+        : "relative mt-3 flex h-[min(78vh,760px)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border bg-card"}
+    >
+      <div className="flex items-center gap-2 border-b border-border bg-background/95 px-2 py-1.5 text-sm">
+        <button type="button" onClick={() => void close()} data-testid="mcq-activity-back"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium hover:bg-muted">
+          <ArrowLeft className="h-4 w-4" /> Back to the question
+        </button>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">{activity.title}</span>
+        <button type="button" onClick={() => void toggleFull()} data-testid="mcq-activity-fullscreen"
+          aria-label={full || native ? "Exit full screen" : "Full screen"} title={full || native ? "Exit full screen" : "Full screen"}
+          className="grid h-8 w-8 place-items-center rounded-md border border-border hover:border-primary/60">
+          {full || native ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+        </button>
+      </div>
+      <iframe
+        name={MCQ_EMBED_FRAME}
+        title={`${activity.title} — Practice and Play`}
+        src={embeddedActivityHref(activity)}
+        data-testid="mcq-activity-frame"
+        className="min-h-0 w-full flex-1 border-0 bg-background"
+        allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"
+        allowFullScreen
+      />
+    </div>
+  );
+}
+
+export default function McqSolutionMenu({ question, link, activity }: {
   question: Pick<McqQuestion, "n" | "solution">;
   link: McqActivityLink | null;
   activity: AcademiaActivity | null | undefined;
-  /** This MCQ page's address; Practice / Play Back returns here. */
-  returnPath: string;
-  /** Park the student's place before leaving. */
-  onLeave?: () => void;
-  navigate: (href: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [floating, setFloating] = useState(false);
-  const [busy, setBusy] = useState<McqLinkSide | null>(null);
-  const [fullscreen, setFullscreen] = useState(false);
-  useEffect(() => {
-    try { setFullscreen(localStorage.getItem(FULLSCREEN_PREF) === "1"); } catch { /* ignore */ }
-  }, []);
-  useEffect(() => { setOpen(false); setFloating(false); }, [question.n]);
+  const [panel, setPanel] = useState<Panel>(null);
+  useEffect(() => { setPanel(null); }, [question.n]);
 
   if (!showSolutionButton({ solution: question.solution, link })) return null;
   const choices = solutionChoices({ solution: question.solution, link, activity });
-  const onlyFloating = !link;
-
-  const toggleFullscreen = (on: boolean) => {
-    setFullscreen(on);
-    try { localStorage.setItem(FULLSCREEN_PREF, on ? "1" : "0"); } catch { /* ignore */ }
-  };
-
-  const openSide = async (side: McqLinkSide) => {
-    if (!activity || busy) return;
-    // Full screen must be asked inside the tap, before any await.
-    if (fullscreen && typeof document !== "undefined" && !document.fullscreenElement) {
-      void document.documentElement.requestFullscreen?.().catch(() => undefined);
-    }
-    setBusy(side);
-    try {
-      const api = await import("@/lib/academia/api");
-      const entry = activity.kind === "mcq" ? null : await api.enterActivity(activity.id);
-      const href = solutionHref(activity, side, entry);
-      if (!href) throw new Error("This activity is not ready yet. Ask your teacher to finish it.");
-      void api.startAttempt(activity.session_id, side, activity.id).catch(() => undefined);
-      onLeave?.();
-      navigate(withReturn(href, returnPath));
-    } catch (e) {
-      toast.error((e as Error).message || "This activity could not be opened.");
-      setBusy(null);
-    }
-  };
-
-  const solutionToggle = (
-    <button type="button" data-testid="mcq-solution" aria-expanded={onlyFloating ? floating : open}
-      onClick={() => (onlyFloating ? setFloating((s) => !s) : setOpen((s) => !s))}
-      className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold hover:border-primary">
-      <PenLine className="h-3.5 w-3.5" /> {(onlyFloating ? floating : open) ? "Hide solution" : "Solution"}
-    </button>
-  );
+  const hasFloating = choices.some((c) => c.kind === "floating");
+  const playable = choices.some((c) => c.kind === "practice" || c.kind === "play");
+  const missing = choices.find((c) => c.kind === "missing");
+  const loadingActivity = !!link && activity === undefined;
+  const toggle = (p: Exclude<Panel, null>) => setPanel((cur) => (cur === p ? null : p));
+  const pill = "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold";
 
   return (
     <div className="mt-4" data-testid="mcq-solution-menu">
-      {solutionToggle}
-      {!onlyFloating && open && (
-        <div role="menu" aria-label="Solution" className="mt-3 space-y-3 rounded-2xl border border-border bg-muted/30 p-3">
-          {activity === undefined && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading the solution…</p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {choices.map((c) => c.kind === "floating" ? (
-              <button key="floating" type="button" role="menuitem" data-testid="solution-floating" aria-pressed={floating}
-                onClick={() => setFloating((s) => !s)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold ${floating ? "border-primary bg-primary/10 text-primary" : "border-border bg-card hover:border-primary/60"}`}>
-                <Sigma className="h-4 w-4" /> Floating solution
-              </button>
-            ) : c.kind === "practice" || c.kind === "play" ? (
-              <button key={c.kind} type="button" role="menuitem" data-testid={`solution-${c.kind}`} disabled={!!busy}
-                onClick={() => void openSide(c.kind as McqLinkSide)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:border-primary/60 disabled:opacity-60">
-                {busy === c.kind ? <Loader2 className="h-4 w-4 animate-spin" /> : c.kind === "practice" ? <PenLine className="h-4 w-4" /> : <Gamepad2 className="h-4 w-4" />}
-                {c.kind === "practice" ? "Practice" : "Play"}
-              </button>
-            ) : (
-              <p key="missing" role="alert" data-testid="solution-missing" className="w-full rounded-xl border border-dashed border-border bg-background px-3 py-2 text-sm text-muted-foreground">{c.message}</p>
-            ))}
-          </div>
-          {choices.some((c) => c.kind === "practice" || c.kind === "play") && (
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-              <input type="checkbox" checked={fullscreen} onChange={(e) => toggleFullscreen(e.target.checked)} data-testid="solution-fullscreen" />
-              <Maximize2 className="h-3.5 w-3.5" /> Open full screen · Back returns to this question
-            </label>
-          )}
-        </div>
+      <div className="flex flex-wrap gap-2">
+        {/* Lesson-note solution: Solution opens the Smartboard as before. */}
+        {hasFloating && (
+          <button type="button" data-testid="mcq-solution" aria-expanded={panel === "floating"} onClick={() => toggle("floating")}
+            className={`${pill} ${panel === "floating" ? "border-primary text-primary" : "border-border hover:border-primary"}`}>
+            <PenLine className="h-3.5 w-3.5" /> {panel === "floating" ? "Hide solution" : "Solution"}
+          </button>
+        )}
+        {/* Linked activity: the Academia card with Practice / Play. */}
+        {link && (
+          <button type="button" data-testid={hasFloating ? "mcq-practice-play" : "mcq-solution"} aria-expanded={panel === "activity"}
+            onClick={() => toggle("activity")}
+            className={`${pill} ${panel === "activity" ? "border-primary text-primary" : "border-border hover:border-primary"}`}>
+            {loadingActivity ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PenLine className="h-3.5 w-3.5" />}
+            {panel === "activity" ? (hasFloating ? "Hide Practice & Play" : "Hide solution") : hasFloating ? "Practice & Play" : "Solution"}
+          </button>
+        )}
+      </div>
+      {panel === "floating" && question.solution && (
+        <div className="mt-3"><McqSolutionBoard solution={question.solution} keyId={`${question.n}`} /></div>
       )}
-      {floating && question.solution && <div className="mt-3"><McqSolutionBoard solution={question.solution} keyId={`${question.n}`} /></div>}
+      {panel === "activity" && (
+        loadingActivity ? (
+          <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Opening…</p>
+        ) : playable && activity ? (
+          <McqActivityRegion activity={activity} onClose={() => setPanel(null)} />
+        ) : missing && missing.kind === "missing" ? (
+          <p role="alert" data-testid="solution-missing" className="mt-3 rounded-xl border border-dashed border-border bg-background px-3 py-2 text-sm text-muted-foreground">{missing.message}</p>
+        ) : null
+      )}
     </div>
   );
 }

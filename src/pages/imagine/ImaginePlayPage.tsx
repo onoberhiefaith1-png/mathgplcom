@@ -92,6 +92,7 @@ import { GameCompletionScene } from "@/components/imagine/GameCompletionScene";
 import { useAccount } from "@/lib/accounts/useAccount";
 import { sessionPlayFinal } from "@/lib/academia/playSequence";
 import { safeReturnPath } from "@/lib/academia/mcq/returnState";
+import { isMcqEmbedWindow } from "@/lib/academia/mcq/embed";
 
 
 // Question diagram → question surface; solution diagrams → note on their line.
@@ -910,6 +911,8 @@ const ImaginePlayPage = ({ guest = null, offline = null }: {
     // NB-9: opened from an MCQ question's Solution menu → Back to that question.
     const returnTo = safeReturnPath(searchParams.get("return"));
     if (returnTo) { navigate(returnTo, { replace: true }); return; }
+    // Inside an MCQ question's activity frame, leaving goes back to the card.
+    if (academiaActivity && isMcqEmbedWindow()) { navigate(`/academia/activity/${academiaActivity}`, { replace: true }); return; }
     if (academiaActivity) { navigate(playSequence.sessionId ? `/academia/session/${playSequence.sessionId}` : `/academia/activity/${academiaActivity}`, { replace: true }); return; }
     if (typeof window !== "undefined" && window.history.length > 1) {
       navigate(-1);

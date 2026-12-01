@@ -1,41 +1,49 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// In-memory academia_mcq_links / academia_activities for the data-access tests.
+// In-memory tables for the data-access tests.
 type Row = Record<string, unknown>;
-const tables: Record<string, Row[]> = { academia_mcq_links: [], academia_activities: [] };
+const tables: Record<string, Row[]> = { academia_mcq_links: [], academia_activities: [], academia_mcq_papers: [] };
 let failTable: string | null = null;
+let me = "t1";
 function query(table: string) {
   const filters: [string, unknown][] = [];
   let inFilter: [string, unknown[]] | null = null;
-  let pendingUpsert: Row | null = null;
-  const rows = () => (tables[table] ?? []).filter((r) => filters.every(([k, v]) => r[k] === v) && (!inFilter || inFilter[1].includes(r[inFilter[0]])));
-  const result = () => failTable === table
-    ? { data: null, error: { message: `relation "public.${table}" does not exist` } }
-    : { data: rows(), error: null };
+  let op: "select" | "upsert" | "update" | "delete" = "select";
+  let payload: Row | null = null;
+  const matching = () => (tables[table] ?? []).filter((r) => filters.every(([k, v]) => r[k] === v) && (!inFilter || inFilter[1].includes(r[inFilter[0]])));
+  const run = () => {
+    if (failTable === table) return { data: null, error: { code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` } };
+    if (op === "upsert") {
+      const list = tables[table]!;
+      const i = list.findIndex((r) => r.paper_id === payload!.paper_id && r.question_n === payload!.question_n);
+      const saved = { id: `link-${list.length + 1}`, created_at: new Date().toISOString(), created_by: me, ...(i >= 0 ? list[i] : {}), ...payload };
+      if (i >= 0) list[i] = saved; else list.push(saved);
+      return { data: [saved], error: null };
+    }
+    const rows = matching();
+    if (op === "update") { rows.forEach((r) => Object.assign(r, payload)); return { data: rows, error: null }; }
+    if (op === "delete") { tables[table] = (tables[table] ?? []).filter((r) => !rows.includes(r)); return { data: rows, error: null }; }
+    return { data: rows, error: null };
+  };
   const api: Record<string, unknown> = {
     select: () => api,
     eq: (k: string, v: unknown) => { filters.push([k, v]); return api; },
     in: (k: string, v: unknown[]) => { inFilter = [k, v]; return api; },
-    upsert: (row: Row) => {
-      pendingUpsert = row;
-      if (failTable !== table) {
-        const list = tables[table]!;
-        const i = list.findIndex((r) => r.paper_id === row.paper_id && r.question_n === row.question_n);
-        const saved = { id: i >= 0 ? list[i]!.id : `link-${list.length + 1}`, created_at: new Date().toISOString(), ...row };
-        if (i >= 0) list[i] = saved; else list.push(saved);
-        filters.push(["paper_id", row.paper_id], ["question_n", row.question_n]);
-      }
-      return api;
-    },
-    delete: () => { const del = { eq: (k: string, v: unknown) => { filters.push([k, v]); return del; }, then: (res: (v: unknown) => void) => { tables[table] = (tables[table] ?? []).filter((r) => !filters.every(([k, v]) => r[k] === v)); res({ error: null }); } }; return del; },
-    single: async () => { const r = result(); return { data: r.data?.[0] ?? null, error: r.error ?? (pendingUpsert ? null : null) }; },
-    maybeSingle: async () => { const r = result(); return { data: r.data?.[0] ?? null, error: r.error }; },
-    then: (res: (v: unknown) => void) => res(result()),
+    upsert: (row: Row) => { op = "upsert"; payload = row; return api; },
+    update: (row: Row) => { op = "update"; payload = row; return api; },
+    delete: () => { op = "delete"; return api; },
+    single: async () => { const r = run(); return { data: r.data?.[0] ?? null, error: r.error }; },
+    maybeSingle: async () => { const r = run(); return { data: r.data?.[0] ?? null, error: r.error }; },
+    then: (res: (v: unknown) => void) => res(run()),
   };
   return api;
 }
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: (t: string) => query(t), rpc: async () => ({ data: "org-1", error: null }) } }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {
+  from: (t: string) => query(t),
+  rpc: async () => ({ data: "org-1", error: null }),
+  auth: { getUser: async () => ({ data: { user: { id: me } } }) },
+} }));
 
 const links = await import("../links");
 const { solutionChoices, solutionHref, showSolutionButton, normalizeSides, linksByQuestion, activitySides, MISSING_ACTIVITY_MESSAGE } = links;
@@ -107,8 +115,14 @@ describe("Solution menu routing", () => {
   });
 });
 
-describe("academia_mcq_links create / read", () => {
-  beforeEach(() => { tables.academia_mcq_links = []; tables.academia_activities = [{ id: "act-q", kind: "question" }]; failTable = null; });
+describe("Add to MCQ create / read", () => {
+  const paper = () => ({ id: "paper-1", subject_id: "sub", created_by: "t1", questions: [{ n: 1, text: "Q1", options: [], answer: "A" }, { n: 3, text: "Q3", options: [], answer: "B" }] });
+  beforeEach(() => {
+    me = "t1"; failTable = null;
+    tables.academia_mcq_links = [];
+    tables.academia_mcq_papers = [paper()];
+    tables.academia_activities = [{ id: "act-q", kind: "question", created_by: "t1" }, { id: "act-other", kind: "question", created_by: "t1" }, { id: "act-t2", kind: "question", created_by: "t2" }];
+  });
   it("creates a link and reads it back by question", async () => {
     const saved = await links.linkActivityToMcq("paper-1", 3, "act-q", ["practice"]);
     expect(saved).toMatchObject({ paper_id: "paper-1", question_n: 3, activity_id: "act-q", sides: ["practice"] });
@@ -126,10 +140,46 @@ describe("academia_mcq_links create / read", () => {
   it("rejects a missing question number", async () => {
     await expect(links.linkActivityToMcq("paper-1", 0, "act-q")).rejects.toThrow(/Choose a paper/);
   });
-  it("names the migration when the table is not there yet, and reads as no links", async () => {
+  it("without the new table, keeps the link on the paper's question (real save, not a fake)", async () => {
     failTable = "academia_mcq_links";
-    await expect(links.linkActivityToMcq("paper-1", 1, "act-q")).rejects.toThrow(/20261201090000/);
-    expect(await links.listMcqLinks("paper-1")).toEqual([]);
+    const saved = await links.linkActivityToMcq("paper-1", 3, "act-q", ["practice", "play"]);
+    expect(saved.activity_id).toBe("act-q");
+    const kept = (tables.academia_mcq_papers[0]!.questions as { n: number; activityLink?: { activity_id: string; created_by: string } }[]).find((q) => q.n === 3);
+    expect(kept?.activityLink).toMatchObject({ activity_id: "act-q", created_by: "t1" });
+    const rows = await links.listMcqLinks("paper-1");
+    expect(rows.map((r) => [r.question_n, r.activity_id])).toEqual([[3, "act-q"]]);
+  });
+  it("fails loudly when the paper write is refused", async () => {
+    failTable = "academia_mcq_links";
+    tables.academia_mcq_papers = []; // RLS hides / skips the paper
+    await expect(links.linkActivityToMcq("paper-1", 3, "act-q")).rejects.toThrow(/no longer available/);
+  });
+  it("a teacher cannot link another teacher's activity or into another teacher's set", async () => {
+    await expect(links.linkActivityToMcq("paper-1", 3, "act-t2")).rejects.toThrow(/activities you created/);
+    me = "t2";
+    tables.academia_activities.push({ id: "act-t2b", kind: "question", created_by: "t2" });
+    await expect(links.linkActivityToMcq("paper-1", 3, "act-t2b")).rejects.toThrow(/MCQ sets you created/);
+  });
+  it("the school admin can link any activity into any set, and change another's link", async () => {
+    await links.linkActivityToMcq("paper-1", 3, "act-q");
+    me = "admin";
+    const saved = await links.linkActivityToMcq("paper-1", 3, "act-t2", ["play"], { userId: "admin", isSchoolAdmin: true });
+    expect(saved.activity_id).toBe("act-t2");
+  });
+  it("only the link's creator or an admin may replace or remove it", async () => {
+    tables.academia_mcq_links.push({ id: "x", paper_id: "paper-1", question_n: 1, activity_id: "act-t2", sides: ["play"], created_by: "t2" });
+    await expect(links.linkActivityToMcq("paper-1", 1, "act-q")).rejects.toThrow(/Only they or a school admin/);
+    await expect(links.unlinkMcqQuestion("paper-1", 1)).rejects.toThrow(/school admin, can remove/);
+    await links.unlinkMcqQuestion("paper-1", 1, { userId: "admin", isSchoolAdmin: true });
+    expect(tables.academia_mcq_links).toHaveLength(0);
+  });
+  it("table links win over paper-kept ones", () => {
+    const merged = links.mergeLinks(
+      [{ id: "t", paper_id: "p", question_n: 1, activity_id: "a-table", sides: ["play"] }],
+      links.paperQuestionLinks("p", [{ n: 1, text: "", options: [], answer: null, activityLink: { activity_id: "a-json", sides: ["practice"], created_by: "t1", created_at: "" } },
+        { n: 2, text: "", options: [], answer: null, activityLink: { activity_id: "a-2", sides: ["practice"], created_by: "t1", created_at: "" } }]),
+    );
+    expect(merged.map((m) => m.activity_id)).toEqual(["a-table", "a-2"]);
   });
   it("loads only activities that still exist", async () => {
     const map = await links.loadLinkedActivities(["act-q", "deleted"]);

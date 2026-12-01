@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "https://mathgpl.com/academia/mcq/act-mcq", pretendToBeVisual: true });
-for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "Element", "Node", "Event", "MouseEvent", "localStorage"]) {
+for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "HTMLIFrameElement", "Element", "Node", "Event", "MouseEvent", "localStorage"]) {
   const value = (dom.window as unknown as Record<string, unknown>)[name];
   if (value) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
@@ -10,69 +10,76 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, con
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("@/components/academia/mcq/McqSolutionBoard", () => ({ default: () => <div data-testid="floating-board">board</div> }));
-const enterActivity = vi.fn(async () => ({ ready: true, class_id: "cls-1", assessment_id: "asm-1", game_id: "game-1" }));
-const startAttempt = vi.fn(async () => undefined);
-vi.mock("@/lib/academia/api", () => ({ enterActivity, startAttempt }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { default: McqSolutionMenu } = await import("../McqSolutionMenu");
+const { MCQ_EMBED_FRAME } = await import("@/lib/academia/mcq/embed");
 afterAll(() => dom.window.close());
 
 let host: HTMLDivElement; let root: ReturnType<typeof createRoot>;
-beforeEach(() => { host = document.createElement("div"); document.body.append(host); root = createRoot(host); enterActivity.mockClear(); });
+beforeEach(() => { host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
 const solution = { lines: [{ equation: "y=10" }] };
-const activity = { id: "act-q", session_id: "s1", kind: "question", ref_id: "", title: "Q", difficulty: null, position: 0, tier: "beginner", assessment_id: "asm-1", game_id: "game-1" } as never;
+const activity = { id: "act-q", session_id: "s1", kind: "question", ref_id: "", title: "If y = 5√x", difficulty: null, position: 0, tier: "beginner", assessment_id: "asm-1", game_id: "game-1" } as never;
 const link = { id: "l1", paper_id: "p1", question_n: 1, activity_id: "act-q", sides: ["practice", "play"] } as never;
-const q = (sel: string) => document.querySelector(sel) as HTMLButtonElement | null;
+const q = (sel: string) => document.querySelector(sel) as HTMLElement | null;
 const click = async (el: Element | null) => { if (!el) throw new Error("missing"); await act(async () => { (el as HTMLButtonElement).click(); }); };
+const show = (props: Record<string, unknown>) => act(async () => { root.render(<McqSolutionMenu question={{ n: 1, solution: null }} link={null} activity={null} {...props} />); });
 
-async function show(props: Record<string, unknown>) {
-  const navigate = vi.fn(); const onLeave = vi.fn();
-  await act(async () => { root.render(<McqSolutionMenu question={{ n: 1, solution: null }} link={null} activity={null} returnPath="/academia/mcq/act-mcq" navigate={navigate} onLeave={onLeave} {...props} />); });
-  return { navigate, onLeave };
-}
-
-describe("MCQ Solution menu", () => {
-  it("a single question with only a Floating solution shows Solution and toggles the board", async () => {
+describe("MCQ Solution — lesson-note solution", () => {
+  it("a single question with a Floating solution opens the Smartboard inline", async () => {
     await show({ question: { n: 1, solution } });
-    expect(q("[data-testid='mcq-solution']")).not.toBeNull();
     await click(q("[data-testid='mcq-solution']"));
     expect(q("[data-testid='floating-board']")).not.toBeNull();
+    expect(q("[data-testid='mcq-activity-region']")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Floating solution|Play\b/);
   });
   it("is hidden without solution or link", async () => {
     await show({});
     expect(q("[data-testid='mcq-solution']")).toBeNull();
   });
-  it("offers Floating, Practice and Play for a linked question", async () => {
+});
+
+describe("MCQ Solution — linked activity opens the real Academia pages", () => {
+  it("Solution opens the activity's Academia card in the Smartboard region", async () => {
+    await show({ link, activity });
+    await click(q("[data-testid='mcq-solution']"));
+    const frame = q("[data-testid='mcq-activity-frame']") as HTMLIFrameElement;
+    expect(frame.getAttribute("src")).toBe("/academia/activity/act-q");
+    expect(frame.getAttribute("name")).toBe(MCQ_EMBED_FRAME);
+    expect(q("[data-testid='mcq-activity-region']")?.dataset.full).toBe("0");
+    // No lookalike rows: Practice / Play come from the real card inside the frame.
+    expect(q("[data-testid='solution-practice']")).toBeNull();
+  });
+  it("an MCQ-kind activity opens its own MCQ page", async () => {
+    await show({ link, activity: { ...(activity as object), kind: "mcq" } });
+    await click(q("[data-testid='mcq-solution']"));
+    expect(q("[data-testid='mcq-activity-frame']")?.getAttribute("src")).toBe("/academia/mcq/act-q");
+  });
+  it("full screen toggles the region; Back to the question closes it", async () => {
+    await show({ link, activity });
+    await click(q("[data-testid='mcq-solution']"));
+    await click(q("[data-testid='mcq-activity-fullscreen']"));
+    expect(q("[data-testid='mcq-activity-region']")?.dataset.full).toBe("1");
+    await click(q("[data-testid='mcq-activity-fullscreen']"));
+    expect(q("[data-testid='mcq-activity-region']")?.dataset.full).toBe("0");
+    await click(q("[data-testid='mcq-activity-back']"));
+    expect(q("[data-testid='mcq-activity-region']")).toBeNull();
+  });
+  it("with both, Solution keeps the Floating board and Practice & Play opens the card", async () => {
     await show({ question: { n: 1, solution }, link, activity });
     await click(q("[data-testid='mcq-solution']"));
-    expect(q("[data-testid='solution-floating']")).not.toBeNull();
-    expect(q("[data-testid='solution-practice']")).not.toBeNull();
-    expect(q("[data-testid='solution-play']")).not.toBeNull();
-    expect(q("[data-testid='solution-fullscreen']")).not.toBeNull();
-  });
-  it("Practice routes to the activity's Smartboard with Back to this question", async () => {
-    const { navigate, onLeave } = await show({ link, activity });
-    await click(q("[data-testid='mcq-solution']"));
-    await click(q("[data-testid='solution-practice']"));
-    expect(enterActivity).toHaveBeenCalledWith("act-q");
-    expect(onLeave).toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith("/academia/practice/cls-1/asm-1?academia=act-q&return=%2Facademia%2Fmcq%2Fact-mcq");
-  });
-  it("Play routes to the activity's Game with Back to this question", async () => {
-    const { navigate } = await show({ link, activity });
-    await click(q("[data-testid='mcq-solution']"));
-    await click(q("[data-testid='solution-play']"));
-    expect(navigate).toHaveBeenCalledWith("/game/play/game-1?classId=cls-1&academia=act-q&return=%2Facademia%2Fmcq%2Fact-mcq");
+    expect(q("[data-testid='floating-board']")).not.toBeNull();
+    await click(q("[data-testid='mcq-practice-play']"));
+    expect(q("[data-testid='mcq-activity-frame']")).not.toBeNull();
+    expect(q("[data-testid='floating-board']")).toBeNull();
   });
   it("a deleted activity shows a clear message", async () => {
     await show({ link, activity: null });
     await click(q("[data-testid='mcq-solution']"));
     expect(q("[data-testid='solution-missing']")?.textContent).toMatch(/removed/);
-    expect(q("[data-testid='solution-practice']")).toBeNull();
+    expect(q("[data-testid='mcq-activity-frame']")).toBeNull();
   });
 });

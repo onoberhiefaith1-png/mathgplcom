@@ -15,6 +15,7 @@ import {
   selectableQuestionGames,
 } from "@/lib/academia/questionGameRules";
 import type { McqLinkSide } from "@/lib/academia/mcq/links";
+import { useMcqEmbed } from "@/lib/academia/mcq/embed";
 
 const AddToMcqDialog = lazy(() => import("@/components/academia/AddToMcqDialog"));
 
@@ -30,6 +31,9 @@ export default function AddQuestionGameButton({
   addToMcq?: boolean;
 }) {
   const [mcqOpen, setMcqOpen] = useState(false);
+  // Inside an MCQ's Practice & Play region the page is for students: no Add to MCQ there.
+  const mcqEmbed = useMcqEmbed();
+  const [mcqAllowed, setMcqAllowed] = useState(false);
   const [mcqBase, setMcqBase] = useState<{ kind: string; assessmentId: string | null } | null>(null);
   const queryClient = useQueryClient();
   const [eligible, setEligible] = useState(false);
@@ -56,6 +60,12 @@ export default function AddQuestionGameButton({
       .catch(() => {
         if (alive) setEligible(false);
       });
+    // NB-9: Add to MCQ only for the activity's creator or a school admin.
+    setMcqAllowed(false);
+    void import("@/lib/academia/mcq/links")
+      .then(({ loadMcqLinkAccess }) => loadMcqLinkAccess(activityId))
+      .then((access) => { if (alive) setMcqAllowed(access.canAdd); })
+      .catch(() => { if (alive) setMcqAllowed(false); });
     return () => {
       alive = false;
     };
@@ -121,7 +131,7 @@ export default function AddQuestionGameButton({
     : mcqBase.kind === "adventure" ? ["play"]
     : mcqBase.kind === "mcq" ? ["practice"]
     : ([...(mcqBase.assessmentId ? ["practice"] : []), ...(currentGameId ? ["play"] : [])] as McqLinkSide[]);
-  const mcqAvailable = addToMcq && mcqSides.length > 0;
+  const mcqAvailable = addToMcq && !mcqEmbed && mcqAllowed && mcqSides.length > 0;
   return (
     <>
     <AddQuestionGameControl

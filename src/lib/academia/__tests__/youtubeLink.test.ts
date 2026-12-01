@@ -80,3 +80,32 @@ describe("one shared player", () => {
     expect(readFileSync("src/routes/__root.tsx", "utf8")).toContain("<YouTubeDock />");
   });
 });
+
+describe("Practice link kept with the video settings until the column exists", () => {
+  it("reads practice_video.youtubeUrl when practice_youtube_url is absent", () => {
+    expect(practiceYoutubeFor({ practice_video: { videoPath: null, youtubeUrl: E } }, "practice")).toBe(E);
+    expect(practiceYoutubeFor({ practice_video: { youtubeUrl: E } }, "play")).toBeNull();
+  });
+});
+
+describe("MCQ activity frame", async () => {
+  const { isMcqEmbedWindow, embeddedActivityHref, MCQ_EMBED_FRAME } = await import("../mcq/embed");
+  it("only a named child frame is the MCQ embed", () => {
+    const top = {};
+    expect(isMcqEmbedWindow({ name: MCQ_EMBED_FRAME, self: {}, top })).toBe(true);
+    expect(isMcqEmbedWindow({ name: "other", self: {}, top })).toBe(false);
+    const w = { name: MCQ_EMBED_FRAME } as { name: string; self?: unknown; top?: unknown };
+    w.self = w; w.top = w;
+    expect(isMcqEmbedWindow(w)).toBe(false);
+  });
+  it("opens the Academia card, or the MCQ page for an MCQ activity", () => {
+    expect(embeddedActivityHref({ id: "a", kind: "question" })).toBe("/academia/activity/a");
+    expect(embeddedActivityHref({ id: "a", kind: "adventure" })).toBe("/academia/activity/a");
+    expect(embeddedActivityHref({ id: "m", kind: "mcq" })).toBe("/academia/mcq/m");
+  });
+  it("the app chrome steps aside inside the frame", () => {
+    const root = readFileSync("src/routes/__root.tsx", "utf8");
+    expect(root).toContain("{!mcqEmbed && <GlobalBackButton />}");
+    expect(readFileSync("src/components/workspace/WorkspaceLayout.tsx", "utf8")).toContain("data-mcq-embed");
+  });
+});

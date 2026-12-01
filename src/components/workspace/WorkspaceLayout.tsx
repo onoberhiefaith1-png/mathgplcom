@@ -3,6 +3,7 @@ import { Bell, ChevronLeft, ChevronRight, Info, Menu, Search, X } from "lucide-r
 
 import { Link, useLocation, useNavigate } from "@/lib/router-compat";
 import { useNavHistory } from "@/lib/nav/NavHistory";
+import { useMcqEmbed } from "@/lib/academia/mcq/embed";
 
 import { useAccount } from "@/lib/accounts/useAccount";
 import { useWorkspace } from "@/lib/accounts/useWorkspace";
@@ -67,6 +68,8 @@ const WorkspaceLayout = ({
   const t = useT();
 
   const navigate = useNavigate();
+  // NB-9: inside an MCQ question's activity frame only the page itself shows.
+  const mcqEmbed = useMcqEmbed();
   const [navOpen, setNavOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
   const [term, setTerm] = useState("");
@@ -154,6 +157,14 @@ const WorkspaceLayout = ({
       <WorkspaceGoLive />
     </div>
   );
+
+  if (mcqEmbed) {
+    return (
+      <div className="min-h-screen w-full bg-ws-canvas text-foreground" style={{ backgroundImage: "var(--gradient-ws-canvas)" }} data-mcq-embed>
+        <main className="min-w-0 space-y-6 px-2 py-2">{children}</main>
+      </div>
+    );
+  }
 
   return (
     <div

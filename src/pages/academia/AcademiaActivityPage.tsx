@@ -15,11 +15,14 @@ import { normalizeTier } from "@/lib/academia/tiers";
 import { enterActivity, loadActivity, startAttempt } from "@/lib/academia/api";
 import QuestionCardFace from "@/components/academia/QuestionCardFace";
 import type { QuestionDesign } from "@/lib/academia/questionDesign.functions";
+import { useMcqEmbed } from "@/lib/academia/mcq/embed";
 
 const AcademiaActivityPage = () => {
   const { activityId } = useParams<{ activityId: string }>();
   const navigate = useNavigate();
   const [busy, setBusy] = useState<"practice" | "play" | null>(null);
+  // NB-9: opened from an MCQ question's Solution, inside the Smartboard region.
+  const mcqEmbed = useMcqEmbed();
   const q = useQuery({ queryKey: ["academia-activity", activityId], enabled: !!activityId, queryFn: () => loadActivity(activityId!) });
   const a = q.data;
   const isAdventure = a?.kind === "adventure";
@@ -66,12 +69,14 @@ const AcademiaActivityPage = () => {
 
   return (
     <WorkspaceLayout title={a?.title ?? "Academia"} collapsibleNav>
-      <div className="mx-auto w-full max-w-4xl px-2 py-6">
-        <AcademiaTopBar
-          back={a ? sessionUrl(tier) : "/academia"}
-          crumbs={[{ label: "Academia", to: "/academia" }, ...(a ? [{ label: "Session", to: sessionUrl(tier) }, { label: a.title }] : [])]}
-          right={a ? <TierSwitcher value={tier} onChange={(t) => navigate(sessionUrl(t))} /> : null}
-        />
+      <div className={`mx-auto w-full max-w-4xl px-2 ${mcqEmbed ? "py-2" : "py-6"}`}>
+        {!mcqEmbed && (
+          <AcademiaTopBar
+            back={a ? sessionUrl(tier) : "/academia"}
+            crumbs={[{ label: "Academia", to: "/academia" }, ...(a ? [{ label: "Session", to: sessionUrl(tier) }, { label: a.title }] : [])]}
+            right={a ? <TierSwitcher value={tier} onChange={(t) => navigate(sessionUrl(t))} /> : null}
+          />
+        )}
         {q.isLoading ? (
           <div className="flex items-center gap-2 py-24 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Opening…</div>
         ) : !a ? (
@@ -84,7 +89,7 @@ const AcademiaActivityPage = () => {
           <div className="relative mx-auto max-w-md text-center">
             {/* NB-9: Add game → Add to MCQ also works for an Adventure. */}
             <div className="absolute right-0 top-0 z-10">
-              <AddQuestionGameButton activityId={a.id} variant="menu" />
+              <AddQuestionGameButton activityId={a.id} variant="menu" addToMcq={!mcqEmbed} />
             </div>
             <h1 className="mb-4 px-10 text-2xl font-semibold">{a.title}</h1>
             <button type="button" disabled={!!busy} onClick={() => void openAdventure()}
@@ -107,7 +112,7 @@ const AcademiaActivityPage = () => {
               {/* Add Game (Floating Numbers questions) and, NB-9, Add to MCQ. */}
               {a.kind === "question" ? (
                 <div className="absolute right-3 top-3 z-10">
-                  <AddQuestionGameButton activityId={a.id} variant="menu" />
+                  <AddQuestionGameButton activityId={a.id} variant="menu" addToMcq={!mcqEmbed} />
                 </div>
               ) : null}
             </div>

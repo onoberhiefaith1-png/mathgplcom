@@ -1,5 +1,5 @@
 // One multiple-choice paper: exam → results → filtered review.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { goBack } from "@/lib/nav/navEngine";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter } from "@tanstack/react-router";
@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import McqText from "@/components/academia/mcq/McqText";
 import McqSolutionMenu, { useMcqLinks } from "@/components/academia/mcq/McqSolutionMenu";
-import { saveMcqReturn, takeMcqReturn } from "@/lib/academia/mcq/returnState";
 import { getPaper, saveAttempt, type McqPaper } from "@/lib/academia/mcq/api";
 import { markPaper, statusOf, NO_CONFIRMED_ANSWER, type McqAnswers, type McqStatus, type McqQuestion } from "@/lib/academia/mcq/core";
 
@@ -31,14 +30,7 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
   const paper = offline?.paper ?? paperQ.data;
   // NB-9: Add-to-MCQ links (online only; the downloaded app has no links).
   const mcqLinks = useMcqLinks(offline ? null : paperId);
-  const returnPath = `/mcq/${paperId}`;
-  const restored = useRef(false);
-  useEffect(() => {
-    if (offline || restored.current || !paperId) return;
-    restored.current = true;
-    const back = takeMcqReturn(returnPath);
-    if (back) { setIdx(back.idx); setAnswers(back.answers); }
-  }, [offline, paperId, returnPath]);
+
   const qs: McqQuestion[] = paper?.questions ?? [];
   const result = useMemo(() => markPaper(qs, answers), [qs, answers]);
 
@@ -118,9 +110,6 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
               question={q}
               link={mcqLinks.linkFor(q.n)}
               activity={mcqLinks.activityFor(mcqLinks.linkFor(q.n))}
-              returnPath={returnPath}
-              onLeave={() => saveMcqReturn(returnPath, { idx, answers })}
-              navigate={(href) => void router.navigate({ href })}
             />
           )}
           <div className="mt-5 space-y-2.5">

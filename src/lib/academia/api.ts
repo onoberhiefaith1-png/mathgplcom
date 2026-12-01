@@ -589,22 +589,40 @@ export async function saveActivityVideo(
   config: import("@/lib/courses/questionVideo").QuestionVideoConfig | null,
 ) {
   const field = mode === "practice" ? "practice_video" : "play_video";
-  const { error } = await db.from("academia_activities").update({ [field]: config }).eq("id", activityId);
+  let value: unknown = config;
+  if (mode === "practice") {
+    // Keep a Practice YouTube link stored with these settings (NB-9 fallback).
+    const { data: row } = await db.from("academia_activities").select("practice_video").eq("id", activityId).maybeSingle();
+    const yt = (row?.practice_video as { youtubeUrl?: string | null } | null)?.youtubeUrl;
+    if (yt) value = config ? { ...config, youtubeUrl: yt } : { videoPath: null, duration: 0, checkpoints: {}, segments: [], introEnabled: false, conclusionEnabled: false, youtubeUrl: yt };
+  }
+  const { error } = await db.from("academia_activities").update({ [field]: value }).eq("id", activityId);
   if (error) throw error;
 }
 
-/** NB-9: save (or clear) the Practice YouTube link. Stores the embed address. */
+/**
+ * NB-9: save (or clear) the Practice YouTube link. Stores the embed address in
+ * practice_youtube_url (migration 20261201090000); until that column exists it
+ * is kept on the Practice video settings (practice_video.youtubeUrl).
+ */
 export async function saveActivityYoutube(activityId: string, url: string | null) {
   const { youtubeEmbedUrl } = await import("@/lib/academia/youtubeLink");
   const embed = url == null || !url.trim() ? null : youtubeEmbedUrl(url);
   if (url && url.trim() && !embed) throw new Error("That is not a YouTube video link.");
-  const { error } = await db.from("academia_activities").update({ practice_youtube_url: embed }).eq("id", activityId);
-  if (error) {
-    if (/practice_youtube_url/.test(error.message ?? "")) {
-      throw new Error("YouTube links need the latest database update (migration 20261201090000). Ask the school admin to apply it.");
-    }
-    throw error;
+  const { data, error } = await db.from("academia_activities").update({ practice_youtube_url: embed }).eq("id", activityId).select("id");
+  if (!error) {
+    if (!Array.isArray(data) || !data.length) throw new Error("You can only change activities you created.");
+    return embed;
   }
+  if (!/practice_youtube_url/.test(error.message ?? "")) throw error;
+  // Column not there yet: keep it with the Practice video settings.
+  const { data: row, error: readError } = await db.from("academia_activities").select("practice_video").eq("id", activityId).maybeSingle();
+  if (readError) throw readError;
+  const base = (row?.practice_video ?? { videoPath: null, duration: 0, checkpoints: {}, segments: [], introEnabled: false, conclusionEnabled: false }) as Record<string, unknown>;
+  const next = { ...base, youtubeUrl: embed };
+  const { data: saved, error: writeError } = await db.from("academia_activities").update({ practice_video: next }).eq("id", activityId).select("id");
+  if (writeError) throw writeError;
+  if (!Array.isArray(saved) || !saved.length) throw new Error("You can only change activities you created.");
   return embed;
 }
 

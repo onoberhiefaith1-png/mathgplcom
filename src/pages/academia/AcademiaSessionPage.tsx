@@ -39,7 +39,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import AddToMcqDialog from "@/components/academia/AddToMcqDialog";
 import { activitySides } from "@/lib/academia/mcq/links";
-import { youtubeEmbedUrl } from "@/lib/academia/youtubeLink";
+import { canAddActivityToMcq } from "@/lib/academia/mcq/linkPermissions";
+import { savedPracticeYoutube, youtubeEmbedUrl } from "@/lib/academia/youtubeLink";
 import GuestLinkDialog from "@/components/guests/GuestLinkDialog";
 import ArenaSharesDialog from "@/components/arena/ArenaSharesDialog";
 import QuestionVideoEditor from "@/components/coursebuilder/QuestionVideoEditor";
@@ -459,6 +460,8 @@ const SessionBody = ({ ctx, academiaId, academiaSettled, queryKey }: { ctx: Ctx;
                     canBuild={canBuild}
                     canReorder={canReorder}
                     canManageActivity={activityManageable}
+                    currentUserId={user?.id ?? null}
+                    isSchoolAdmin={!!ctx.isOrgOwner}
                     onMove={(id, d) => {
                       // Swap only inside this tier's batch — never across tiers.
                       const move = moveWithinTier(activities, id, d);
@@ -651,6 +654,8 @@ const ActivityCarousel = ({
   canBuild,
   canReorder,
   canManageActivity,
+  currentUserId = null,
+  isSchoolAdmin = false,
   onMove,
   onRemove,
   onThumb,
@@ -667,6 +672,9 @@ const ActivityCarousel = ({
   canBuild: boolean;
   canReorder: boolean;
   canManageActivity: (a: AcademiaActivity) => boolean;
+  /** NB-9 Add to MCQ: the signed-in user and whether they are a school admin. */
+  currentUserId?: string | null;
+  isSchoolAdmin?: boolean;
   onMove: (id: string, d: -1 | 1) => void;
   onRemove: (id: string) => void;
   onThumb: (a: AcademiaActivity) => void;
@@ -820,11 +828,11 @@ const ActivityCarousel = ({
                   <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => void openVideo(a, "play")} disabled={!a.game_id || !a.subsection_id}>Add Play video</Button>
                   {/* NB-9: a YouTube link for Practice only (no timeline, no autoplay). */}
                   <Button type="button" size="sm" variant="outline" className="col-span-2 h-8 text-xs" data-testid="add-practice-link" onClick={() => setLinkFor(a)} disabled={!a.assessment_id}>
-                    {a.practice_youtube_url ? "Practice link ✓ (edit)" : "Add Practice link"}
+                    {savedPracticeYoutube(a) ? "Practice link ✓ (edit)" : "Add Practice link"}
                   </Button>
                 </div>
               )}
-              {canManageActivity(a) && activitySides(a).length > 0 && (
+              {canAddActivityToMcq({ userId: currentUserId, isSchoolAdmin }, a) && activitySides(a).length > 0 && (
                 <Button type="button" size="sm" variant="outline" className="h-8 text-xs" data-testid="card-add-to-mcq" onClick={() => setMcqFor(a)}>
                   <ListChecks className="mr-1 h-3.5 w-3.5" /> Add to MCQ
                 </Button>
@@ -879,7 +887,7 @@ const ActivityCarousel = ({
 
 /** NB-9: paste a YouTube link for this activity's Practice (never Play). */
 const PracticeLinkDialog = ({ activity, onClose, onSaved }: { activity: AcademiaActivity; onClose: () => void; onSaved: () => void }) => {
-  const [text, setText] = useState(activity.practice_youtube_url ?? "");
+  const [text, setText] = useState(savedPracticeYoutube(activity) ?? "");
   const [busy, setBusy] = useState(false);
   const embed = youtubeEmbedUrl(text);
   const save = async (value: string | null) => {
@@ -901,7 +909,7 @@ const PracticeLinkDialog = ({ activity, onClose, onSaved }: { activity: Academia
           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
         {text.trim() && !embed && <p className="text-xs text-destructive" role="alert">That is not a YouTube video link.</p>}
         <div className="flex justify-between gap-2">
-          {activity.practice_youtube_url ? <Button type="button" variant="ghost" onClick={() => void save(null)} disabled={busy}>Remove link</Button> : <span />}
+          {savedPracticeYoutube(activity) ? <Button type="button" variant="ghost" onClick={() => void save(null)} disabled={busy}>Remove link</Button> : <span />}
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
             <Button type="button" onClick={() => void save(text)} disabled={busy || !embed}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save link</Button>
