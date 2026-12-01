@@ -149,6 +149,7 @@ import {
 } from "@/lib/smartboard/mathTree";
 import { latexToTree } from "@/lib/smartboard/mathTreeLatex";
 import { cloneMathRow, type GameMathLine } from "@/lib/slate/structuredMath";
+import { padHorizontal } from "@/lib/smartboard/sensorPadMove";
 import type { ContainerKind } from "@/lib/smartboard/floatingPlan";
 import type { BoardSnapshot } from "@/lib/smartboard/boardWriter/ledger";
 import { parkRowBelow } from "@/lib/smartboard/boardWriter/parkSensor";
@@ -3027,6 +3028,9 @@ const PresentationView = ({
    *  The visible caret is positioned via lineOffsets (the row's start
    *  offset), so horizontal nudges must write BOTH sensor.x and the
    *  row's offset — sensor.x alone never moves the caret on screen. */
+  // Live dispatch for the pad (insertPlainTextAtSensor is re-created per render).
+  const insertPlainTextRef = useRef(insertPlainTextAtSensor);
+  insertPlainTextRef.current = insertPlainTextAtSensor;
   const nudgeCursorHoriz = useCallback((dir: 1 | -1) => {
     const r = Math.floor(sensor.line);
     // Only bail if we're clearly on a restricted prose row.
@@ -3037,7 +3041,11 @@ const PresentationView = ({
       // ◀/▶ walks the CARET through the existing ink instead. Checked before
       // any board-layout guard — it is the only way out of a nested slot
       // such as a radical's radicand.
-      setLiveCursor((c) => (dir > 0 ? treeMoveRight(rowInk, c) : treeMoveLeft(rowInk, c)));
+      // ▶ at the end of the line steps into blank space (one space per
+      // press), so "remainder" ▶ "7" reads "remainder 7" (NB-19).
+      const step = padHorizontal(rowInk, cursorRef.current, dir);
+      if (step.kind === "move") setLiveCursor(step.cursor);
+      else if (step.kind === "space") insertPlainTextRef.current(" ");
       focusCapture();
       return;
     }

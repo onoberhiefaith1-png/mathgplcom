@@ -73,6 +73,19 @@ export default function ImagineStage(props: Props) {
   const imagineGame = useMemo(() => normalizeImagineGame(game), [game]);
   const refs = useRef<Record<string, HTMLDivElement | null>>({});
   const breakpoint = useBreakpoint();
+  // NB-19: writing surfaces grow up to the question surface's width.
+  const [questionWidth, setQuestionWidth] = useState<number | null>(null);
+  const questionId = imagineGame.slots[0]?.id;
+  useEffect(() => {
+    const questionEl = questionId ? refs.current[questionId] : null;
+    if (!questionEl) return;
+    const read = () => { const w = Math.round(questionEl.getBoundingClientRect().width); setQuestionWidth((p) => (w > 0 && w !== p ? w : p)); };
+    read();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(read) : null;
+    ro?.observe(questionEl);
+    window.addEventListener("resize", read);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", read); };
+  }, [questionId]);
 
   useEffect(() => {
     onProgressChange?.(1);
@@ -121,6 +134,7 @@ export default function ImagineStage(props: Props) {
               margin={clampContentMargin(imagineGame.settings.contentMargin)}
                onMarginChange={onContentMarginChange}
               register={(el) => { refs.current[slot.id] = el; }}
+              maxWidthPx={index > 0 ? questionWidth : null}
               onSelect={() => onSelect({ kind: "slot", slotId: slot.id })}
               onSurfaceText={props.onSurfaceText}
             />
@@ -147,9 +161,11 @@ export default function ImagineStage(props: Props) {
 }
 
 const SurfaceCard = memo(function SurfaceCard({
-  slot, index, active, colour, surfaceId, numbersVisible, gameText, breakpoint, textColour, imagine, margin, onMarginChange, register, onSelect, onSurfaceText,
+  slot, index, active, colour, surfaceId, numbersVisible, gameText, breakpoint, textColour, imagine, margin, onMarginChange, register, onSelect, onSurfaceText, maxWidthPx,
 }: {
   margin: number;
+  /** A growing writing surface widens up to the question surface, then wraps. */
+  maxWidthPx?: number | null;
   slot: Slot; index: number; active: boolean; colour?: string; surfaceId: string; numbersVisible: boolean;
   gameText: Game["settings"]["text"];
   breakpoint: "phone" | "tablet" | "desktop"; textColour: string | null;
@@ -213,6 +229,7 @@ const SurfaceCard = memo(function SurfaceCard({
         // Scale the complete physical surface, not just its minimum height:
         // frame, margin, padding and labels shrink with the writing.
         zoom: surfaceScale,
+        ...(grow && maxWidthPx ? { maxWidth: `${maxWidthPx / (surfaceScale || 1)}px` } : {}),
         ...(picture ? {
           borderStyle: "solid",
           borderImageSource: `url(${picture})`,
@@ -284,11 +301,16 @@ const SurfaceCard = memo(function SurfaceCard({
             onPointerDown={(event) => { event.stopPropagation(); onSelect(); }}
           />
         ) : slot.structuredMath?.rows.length
-          ? slot.structuredMath.rows.map((r) => (
-              <div key={r.sourceRow} className="flex flex-wrap items-baseline" onPointerDown={(e) => { if (index === 0) return; const box = e.currentTarget.getBoundingClientRect(); const glyphs = Array.from(e.currentTarget.querySelectorAll("span")).map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0); const right = glyphs.length ? Math.max(...glyphs.map((b) => b.right)) : box.left; const atEnd = e.clientX >= Math.min(right, box.left + box.width / 2) ; onSelect(); window.dispatchEvent(new CustomEvent("game:set-sensor", { detail: { row: r.sourceRow, cursor: { path: [], index: atEnd ? r.row.length : 0 } } })); }}>
+          ? <div data-game-surface-flow className="flex flex-wrap items-baseline" style={{ columnGap: "0.3em" }}>{slot.structuredMath.rows.map((r, ri, all) => (
+              // One flow for the whole surface (NB-19): the board's two rows
+              // of a Game Line sit side by side, so the surface keeps growing
+              // and only wraps at the question's width.
+              // Each row ends in a 1em tap zone; tuck it under the next row
+              // so the flow reads as one line.
+              <span key={r.sourceRow} className="inline-flex flex-wrap items-baseline" style={ri < all.length - 1 ? { marginRight: "-1em" } : undefined} onPointerDown={(e) => { if (index === 0) return; const box = e.currentTarget.getBoundingClientRect(); const glyphs = Array.from(e.currentTarget.querySelectorAll("span")).map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0); const right = glyphs.length ? Math.max(...glyphs.map((b) => b.right)) : box.left; const atEnd = e.clientX >= Math.min(right, box.left + box.width / 2) ; onSelect(); window.dispatchEvent(new CustomEvent("game:set-sensor", { detail: { row: r.sourceRow, cursor: { path: [], index: atEnd ? r.row.length : 0 } } })); }}>
                  <MathTreeRender root={r.row} cursor={r.cursor ?? { path: [-1], index: -1 }} onCursorChange={(c) => { if (index === 0) return; onSelect(); window.dispatchEvent(new CustomEvent("game:set-sensor", { detail: { row: r.sourceRow, cursor: c } })); }} caretColor={active && imagine?.sensorVisible !== false ? (textColour ?? slot.textConfig?.colour ?? surface.ink) : "transparent"} readOnly interactiveCaret={index > 0} showReadOnlyCaret={active && imagine?.sensorVisible !== false} />
-              </div>
-            ))
+              </span>
+            ))}</div>
           : onSurfaceText && !slot.structuredMath?.rows.length ? (
             <EditorSurfaceText
               value={text}
