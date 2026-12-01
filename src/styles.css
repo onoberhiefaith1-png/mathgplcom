@@ -996,6 +996,27 @@
   caret-color: hsl(220 80% 45%);
 }
 
+/* Builder controls sit on paper, even when the surrounding application is dark. */
+.math-builder-paper {
+  color-scheme: light;
+  --background: 0 0% 100%;
+  --foreground: 220 35% 18%;
+  --muted-foreground: 215 25% 32%;
+  --border: 215 17% 44%;
+  --input: 215 17% 44%;
+  --primary: 221 65% 36%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 221 65% 36%;
+  --destructive: 0 68% 37%;
+  color: hsl(var(--foreground));
+  background-color: hsl(var(--background));
+}
+
+.math-builder-paper :is(button, input, select):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
 /* The held insertion sensor, drawn while focus sits on the ribbon. */
 .lesson-sensor-caret {
   background: hsl(220 80% 45%);
