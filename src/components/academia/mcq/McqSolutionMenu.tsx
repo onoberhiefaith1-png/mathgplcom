@@ -24,7 +24,7 @@ import {
   showSolutionButton,
   type McqActivityLink,
 } from "@/lib/academia/mcq/links";
-import { embeddedActivityHref, MCQ_EMBED_FRAME } from "@/lib/academia/mcq/embed";
+import { embeddedActivityHref, MCQ_EMBED_FRAME, setMcqEmbedFull } from "@/lib/academia/mcq/embed";
 
 /** Links + linked activities for one paper (none offline / without a paper). */
 export function useMcqLinks(paperId: string | null | undefined) {
@@ -65,6 +65,9 @@ export function McqActivityRegion({ activity, onClose }: { activity: Pick<Academ
     return () => document.removeEventListener("fullscreenchange", sync);
   }, [native]);
   useEffect(() => () => { if (document.fullscreenElement && document.fullscreenElement === box.current) void document.exitFullscreen?.(); }, []);
+  // Video and the split are full-screen only; the pages in the frame follow this.
+  useEffect(() => { setMcqEmbedFull(full || native); }, [full, native]);
+  useEffect(() => () => setMcqEmbedFull(false), []);
 
   const toggleFull = async () => {
     const el = box.current;
@@ -118,13 +121,20 @@ export function McqActivityRegion({ activity, onClose }: { activity: Pick<Academ
   );
 }
 
-export default function McqSolutionMenu({ question, link, activity }: {
+export default function McqSolutionMenu({ question, link, activity, onActivityOpenChange }: {
   question: Pick<McqQuestion, "n" | "solution">;
   link: McqActivityLink | null;
   activity: AcademiaActivity | null | undefined;
+  /** The page folds its question-number panel while the activity region is open. */
+  onActivityOpenChange?: (open: boolean) => void;
 }) {
   const [panel, setPanel] = useState<Panel>(null);
   useEffect(() => { setPanel(null); }, [question.n]);
+  const activityOpen = panel === "activity";
+  const notify = useRef(onActivityOpenChange);
+  notify.current = onActivityOpenChange;
+  useEffect(() => { notify.current?.(activityOpen); }, [activityOpen]);
+  useEffect(() => () => notify.current?.(false), []);
 
   if (!showSolutionButton({ solution: question.solution, link })) return null;
   const choices = solutionChoices({ solution: question.solution, link, activity });

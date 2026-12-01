@@ -82,7 +82,8 @@ export const rejoinDroppedPowers = (input: string): string => {
   let s = String(input ?? "");
   s = s.replace(/\\sqrt(?!\s*[\[{])\s*([A-Za-z0-9]+)/g, "\\sqrt{$1}");
   s = s.replace(new RegExp(`\\\\sqrt\\{([^{}]+)\\}\\s*(${FRAC})`, "g"), "\\sqrt{$1^{$2}}");
-  s = s.replace(new RegExp(`([0-9]{2,}|[A-Za-z]|\\))\\s+(${FRAC})`, "g"), "$1^{$2}");
+  // A single variable letter is a base; the last letter of a word ("Simplify") is not.
+  s = s.replace(new RegExp(`([0-9]{2,}|(?<![A-Za-z])[A-Za-z]|\\))\\s+(${FRAC})`, "g"), "$1^{$2}");
   s = s.replace(new RegExp(`([0-9]{2,})(${FRAC})`, "g"), "$1^{$2}");
   s = s.replace(new RegExp(`\\)\\s*(${FRAC})`, "g"), ")^{$2}");
   return s;

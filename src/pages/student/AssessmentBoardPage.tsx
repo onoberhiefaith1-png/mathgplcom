@@ -6,6 +6,7 @@ import { Loader2, Minimize2, MonitorPlay, Youtube } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { youtubeDock } from "@/lib/academia/youtubeDock";
 import { practiceYoutubeFor } from "@/lib/academia/youtubeLink";
+import { useMcqEmbedVideoAllowed } from "@/lib/academia/mcq/embed";
 import { isMcqReturn } from "@/lib/academia/mcq/returnState";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { supabase } from "@/integrations/supabase/client";
@@ -304,6 +305,14 @@ const AssessmentBoardPage = () => {
   const [ytSplit, setYtSplit] = useState(false);
   const ytSlot = useRef<HTMLDivElement | null>(null);
   const dock = useSyncExternalStore(youtubeDock.subscribe, youtubeDock.get, youtubeDock.get);
+  // Inside an MCQ's half-screen region: no video and no split, only the board.
+  // Both come back when the region goes full screen.
+  const videoAllowed = useMcqEmbedVideoAllowed();
+  useEffect(() => {
+    if (videoAllowed) return;
+    setYtSplit(false);
+    if (youtubeDock.get().src) youtubeDock.close();
+  }, [videoAllowed]);
   useEffect(() => {
     if (!academiaActivity) { setYoutube(null); return; }
     let cancelled = false;
@@ -314,18 +323,18 @@ const AssessmentBoardPage = () => {
   }, [academiaActivity]);
   // While this page is open, the mini player can come back into the split.
   useEffect(() => {
-    if (!youtube) return;
+    if (!youtube || !videoAllowed) return;
     youtubeDock.setReopen(() => setYtSplit(true));
     return () => { youtubeDock.setReopen(null); };
-  }, [youtube]);
+  }, [youtube, videoAllowed]);
   // Split open → the shared player covers the slot; split closed → mini.
   useEffect(() => {
     const slot = ytSlot.current;
-    if (!ytSplit || !youtube || !slot) return;
+    if (!ytSplit || !youtube || !slot || !videoAllowed) return;
     youtubeDock.open(youtube, assessment?.title ?? "Practice video");
     youtubeDock.attach(slot, () => setYtSplit(true));
     return () => { youtubeDock.detach(slot); };
-  }, [ytSplit, youtube, assessment?.title]);
+  }, [ytSplit, youtube, assessment?.title, videoAllowed]);
   // The mini player's Close also closes an open split.
   useEffect(() => { if (ytSplit && !dock.src && !youtubeDock.get().src) setYtSplit(false); }, [dock.src, ytSplit]);
 
@@ -437,6 +446,8 @@ const AssessmentBoardPage = () => {
     questionId,
   });
 
+  // The uploaded practice video (with its segments) follows the same rule.
+  const videoOn = videoAllowed && videoReady(video);
   const board = (
     <PresentationView
       key={scopeKey}
@@ -453,7 +464,7 @@ const AssessmentBoardPage = () => {
       timerEnabled={timerSettings.timer_enabled}
       permanentAchievementColor={timerSettings.permanent_achievement_color}
       currentAttemptColor={timerSettings.current_attempt_color}
-      onLineContext={videoReady(video) ? setLineCtx : undefined}
+      onLineContext={videoOn ? setLineCtx : undefined}
       touchSession={bpAssess === "phone" ? {
         questionIndex: Math.max(0, (assessment?.questions ?? []).findIndex((q) => q.id === questionId)),
         questionCount: (assessment?.questions ?? []).length,
@@ -466,7 +477,7 @@ const AssessmentBoardPage = () => {
         },
         onBack: () => navigate((backHref ?? `/student/class/${classId ?? ""}`), { replace: !!backHref }),
         backLabel: backHref ? "Back" : "Back to class",
-        videoControl: videoReady(video) ? (
+        videoControl: videoOn ? (
           <button
             type="button"
             onClick={() => setVideoView(videoView === "video" ? "board" : "video")}
@@ -489,7 +500,7 @@ const AssessmentBoardPage = () => {
   const mobile = bpAssess === "phone" || bpAssess === "tablet";
   const headerVisible = bpAssess !== "phone" && !(mobile && immersive);
   const addGame = academiaActivity ? <AddQuestionGameButton activityId={academiaActivity} /> : null;
-  const youtubeButton = youtube ? (
+  const youtubeButton = youtube && videoAllowed ? (
     <button
       type="button"
       onClick={() => setYtSplit((v) => !v)}
@@ -580,7 +591,7 @@ const AssessmentBoardPage = () => {
             <>
               {addGame}
               {youtubeButton}
-              {videoReady(video) ? (
+              {videoOn ? (
                 <BoardViewSwitcher value={videoView} onChange={setVideoView} />
               ) : null}
             </>
@@ -611,7 +622,7 @@ const AssessmentBoardPage = () => {
               closing the split does not reload the Smartboard. */}
           <div className="absolute inset-0 flex flex-col md:flex-row">
             <div className="relative min-h-0 min-w-0 flex-1">
-              {videoReady(video) && video ? (
+              {videoOn && video ? (
                 <ThreeViewFrame
                   config={video}
                   lines={videoLines}
@@ -623,7 +634,7 @@ const AssessmentBoardPage = () => {
                 board
               )}
             </div>
-            {ytSplit && youtube ? (
+            {ytSplit && youtube && videoAllowed ? (
               <div ref={ytSlot} data-testid="practice-youtube-slot" aria-label="Video" className="relative h-[40%] shrink-0 border-t border-border bg-black md:h-auto md:w-[42%] md:border-l md:border-t-0" />
             ) : null}
           </div>

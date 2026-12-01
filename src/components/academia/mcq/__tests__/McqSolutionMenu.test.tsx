@@ -83,3 +83,18 @@ describe("MCQ Solution — linked activity opens the real Academia pages", () =>
     expect(q("[data-testid='mcq-activity-frame']")).toBeNull();
   });
 });
+
+describe("MCQ Solution — the page folds its numbers while the activity is open", () => {
+  it("reports open and closed, and full screen reaches the frame", async () => {
+    const seen: boolean[] = [];
+    await show({ link, activity, onActivityOpenChange: (open: boolean) => seen.push(open) });
+    await click(q("[data-testid='mcq-solution']"));
+    expect(seen.at(-1)).toBe(true);
+    expect((window as unknown as { __mcqEmbedFull?: boolean }).__mcqEmbedFull).toBe(false);
+    await click(q("[data-testid='mcq-activity-fullscreen']"));
+    expect((window as unknown as { __mcqEmbedFull?: boolean }).__mcqEmbedFull).toBe(true);
+    await click(q("[data-testid='mcq-activity-back']"));
+    expect(seen.at(-1)).toBe(false);
+    expect((window as unknown as { __mcqEmbedFull?: boolean }).__mcqEmbedFull).toBe(false);
+  });
+});

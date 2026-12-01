@@ -19,6 +19,7 @@ import { stripDuplicateHeading } from "@/lib/lessonnotes/problemDetect";
 import { breakRowSeparators } from "@/lib/lessonnotes/rowSeparators";
 import { SECTION_LABELS } from "@/lib/lessonnotes/sectionKinds";
 import { sessionMarkerAt } from "@/lib/lessonnotes/sessionArrange";
+import { isMcqAnswerLabel } from "@/lib/lessonnotes/inlineMcq";
 import { mergeWorkingTables } from "@/lib/lessonnotes/ai/deriveSubcells";
 
 import { normalizeMathSource } from "@/lib/notebook/mathNormalize";
@@ -252,6 +253,10 @@ function splitLineIntoSteps(line: string): string[] {
   if (!rest) return [];
   const out: string[] = [];
 
+  // A declared MCQ answer ("Correct Answer: B. 3/4") stays one line, so the
+  // answer label and its option echo are never split into two blocks.
+  if (isMcqAnswerLabel(rest)) return [rest];
+
   // Prose lead-in ending with a colon, followed by mathematics.
   const colon = rest.match(/^([^:]{4,}?:)\s*(\S.*)$/);
   if (colon && !HAS_MATH(colon[1]) && HAS_MATH(colon[2])) {
@@ -468,6 +473,17 @@ function plainAiTextToNodes(text: string): TipTapNode[] {
         continue;
       }
       for (const step of splitLineIntoSteps(line)) {
+        // "(A) 1/2" / "A) 1/2": the option label stays text. As one maths
+        // value its ")" read as a base and the fraction became a power.
+        const option = step.match(/^\s*(\([A-Fa-f]\)|[A-Fa-f]\))\s+(\S.*)$/);
+        if (option && HAS_MATH(option[2])) {
+          const value = option[2].trim();
+          const inner: TipTapNode[] = isMostlyMath(value)
+            ? [{ type: "mathInline", attrs: { value: normalizeMathSource(stripDollars(value)) } }]
+            : ((inlineMixedParagraph(value).content ?? []) as TipTapNode[]);
+          out.push({ type: "paragraph", content: [{ type: "text", text: `${option[1]} ` }, ...inner] });
+          continue;
+        }
         if (isMostlyMath(step)) {
           const value = normalizeMathSource(stripDollars(step.trim()));
           // Never leave an empty fraction bar / radical standing on its own line.

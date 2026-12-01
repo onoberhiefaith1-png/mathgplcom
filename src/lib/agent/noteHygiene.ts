@@ -8,6 +8,8 @@
 //
 // Pure and client-safe, so it can be tested on its own.
 
+import { isMcqAnswerLabel } from "@/lib/lessonnotes/inlineMcq";
+
 /** Words the application owns. A line may never begin with one as a label. */
 const LABEL_WORDS = [
   "problem",
@@ -40,6 +42,8 @@ const LABEL = new RegExp(
 /** Remove every structural label stacked at the front of a line. */
 export function stripLabels(line: string): string {
   let out = String(line ?? "").trim();
+  // "Answer: C" is a multiple-choice question's declared answer, not a label.
+  if (isMcqAnswerLabel(out)) return out;
   for (let i = 0; i < 4; i += 1) {
     const m = LABEL.exec(out);
     if (!m || !m[0]) break;
