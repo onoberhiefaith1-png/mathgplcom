@@ -57,6 +57,7 @@ function MathVisualView({ node, updateAttributes, selected, deleteNode, editor, 
 
   // SmartChart is graph paper: render the wrapper as a block-level span
   // that fills the notebook column, not a fixed-width inline atom.
+  const isMathBuilder = typeof attrs.mathBuilder === "string";
   const fullWidth = family === "smartChart" || family.startsWith("builder");
   const wrapperStyle: React.CSSProperties = fullWidth
     ? { display: "block", width: "100%", maxWidth: "100%" }
@@ -68,7 +69,7 @@ function MathVisualView({ node, updateAttributes, selected, deleteNode, editor, 
   return (
     <NodeViewWrapper
       as={"span" as any}
-      className={wrapperClass}
+      className={wrapperClass + (isMathBuilder ? " math-builder-paper" : "")}
       style={wrapperStyle}
     >
       <LivingDiagram
