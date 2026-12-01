@@ -3,6 +3,11 @@ import { ArrowLeft } from "lucide-react";
 import { useLocation } from "@/lib/router-compat";
 import { goBack, LANDING } from "@/lib/nav/navEngine";
 
+/** The Academia student app has its own bottom tabs; the mobile global Back would cover Home. */
+export function isAcademiaAppPath(pathname: string): boolean {
+  return pathname === "/academia-app" || pathname.startsWith("/academia-app/");
+}
+
 /** A page's own Back control (or Exit, which is the Back of a full-screen page). */
 const BACK_SELECTOR = [
   "[data-nav-back]",
@@ -40,9 +45,10 @@ export default function GlobalBackButton() {
   const { pathname } = useLocation();
   const [needed, setNeeded] = useState(false);
   const atLanding = pathname === LANDING;
+  const onAcademiaApp = isAcademiaAppPath(pathname);
 
   useEffect(() => {
-    if (atLanding || typeof document === "undefined") { setNeeded(false); return; }
+    if (atLanding || onAcademiaApp || typeof document === "undefined") { setNeeded(false); return; }
     let timer = 0;
     const check = () => {
       window.clearTimeout(timer);
@@ -53,9 +59,9 @@ export default function GlobalBackButton() {
     observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("resize", check);
     return () => { window.clearTimeout(timer); observer.disconnect(); window.removeEventListener("resize", check); };
-  }, [pathname, atLanding]);
+  }, [pathname, atLanding, onAcademiaApp]);
 
-  if (atLanding || !needed) return null;
+  if (atLanding || onAcademiaApp || !needed) return null;
   return (
     <div data-global-back className="fixed left-3 top-3 z-[9998] [@media(pointer:coarse)]:bottom-3 [@media(pointer:coarse)]:top-auto">
       <button
