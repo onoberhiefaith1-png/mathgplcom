@@ -87,6 +87,7 @@ const TableWorkspace = ({
       ? `Click cells to add them to the new line — same ${orientation === "row" ? "row" : "column"} only.`
       : "Choose an orientation, then Generate, or use “+ Add Line” to build lines by clicking cells.";
 
+  const isBuilder = !!grid.structureAttrs?.mathBuilder;
   const subMode = orientation === "subcell";
   const renderCellButton = (raw: string, k: string) => {
     // Subcell mode shows ONLY the calculation layer; normal answers stay
@@ -170,7 +171,7 @@ const TableWorkspace = ({
           >
             <Columns3 className="h-3 w-3" /> Column
           </button>
-          <button
+          {!isBuilder && <button
             onClick={() => onOrientationChange("subcell")}
             data-orientation="subcell"
             className="inline-flex items-center gap-1 text-xs px-2.5 py-1"
@@ -180,7 +181,7 @@ const TableWorkspace = ({
               : { color: "hsl(220 35% 18%)" }}
           >
             <Calculator className="h-3 w-3" /> Subcell
-          </button>
+          </button>}
         </div>
 
         <button
@@ -218,7 +219,7 @@ const TableWorkspace = ({
           {lineCount} line{lineCount === 1 ? "" : "s"}
         </span>
       </div>
-      {onGraphScoreChange && (
+      {!isBuilder && onGraphScoreChange && (
         <div
           className="px-3 py-2 border-b"
           style={{ borderColor: "hsl(220 15% 60% / 0.25)", color: "hsl(220 35% 18%)" }}

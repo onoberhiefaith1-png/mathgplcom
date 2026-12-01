@@ -6,7 +6,7 @@
 
 import { adoptLineIdentities, linesByUid } from "@/lib/lessonnotes/lineIdentity";
 import type { FloatingLine, FloatingTableRef } from "@/lib/lessonnotes/floatingCompile";
-import { readSolutionObjects, isFloatableObject, sortByPlacement } from "@/lib/floating/solutionItems";
+import { readSolutionObjects, isMathBuilderObject, isNoteObject, sortByPlacement } from "@/lib/floating/solutionItems";
 import type { SolutionObject } from "@/lib/floating/solutionItems";
 import { toUnicodeMath, isStillDirty } from "@/lib/notebook/unicodeMath";
 import { extractTermsFromAscii, dropContextualLeadingPlus } from "@/lib/smartboard/floatingExtractor";
@@ -47,7 +47,7 @@ const belongsToQuestion = (item: { questionId?: unknown } | null | undefined, qu
 
 const readNoteObjects = (raw: unknown): SolutionObject[] =>
   sortByPlacement(
-    readSolutionObjects({ objects: Array.isArray(raw) ? raw : [] }).filter((o) => !isFloatableObject(o)),
+    readSolutionObjects({ objects: Array.isArray(raw) ? raw : [] }).filter(isNoteObject),
   );
 
 /** Whole diagrams use a chip-free presentation step. */
@@ -106,6 +106,9 @@ export const compileAuthoredFloatingLines = (opts: {
 
   const identified = adoptLineIdentities(highlights as any[], savedLines as any[], opts.questionId);
   const identifiedHighlights = identified.highlights as typeof highlights;
+  const activeBuilders = new Set(identifiedHighlights.flatMap((h) =>
+    h.object && isMathBuilderObject(h.object) ? [String(h.object.objId)] : [],
+  ));
   const rawIdentified = identified.lines as unknown as FloatingLine[];
   const byIdentity = linesByUid(identified.lines as any[]);
 
@@ -119,7 +122,7 @@ export const compileAuthoredFloatingLines = (opts: {
     !!(line && ((line.lineId && claimed.has(`id:${line.lineId}`)) || (line.sourceUid && claimed.has(`uid:${line.sourceUid}`))));
 
   for (const h of identifiedHighlights) {
-    const noteObjects = readNoteObjects((h as any).noteObjects);
+    const noteObjects = readNoteObjects((h as any).noteObjects).filter((object) => !activeBuilders.has(object.objId));
     if (h.notebookOnly) {
       const nb = String(h.precedingNotebook ?? "").trim();
       if (!nb && noteObjects.length === 0) continue;

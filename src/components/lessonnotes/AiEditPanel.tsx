@@ -34,6 +34,8 @@ import {
 } from "@/lib/lessonnotes/editSuggestions";
 import type { SelectionKind } from "@/lib/lessonnotes/detectSelectionKind";
 import { sanitizePresentation } from "@/lib/lessonnotes/outputHygiene";
+import { structureGridFromObject } from "@/lib/floating/structureGrid";
+import { StructureStage } from "@/components/structures/StructureStage";
 import { aiTextToNodes, hasStructuredAiContent } from "@/lib/lessonnotes/aiToNodes";
 import { renderMathInline } from "@/lib/notebook/mathRender";
 import {
@@ -173,6 +175,15 @@ export function AiEditPanel({
             <span key={i} className="text-center">{renderMathInline(slots[i]?.content?.[0]?.text ?? "")}</span>
           ))}
         </div>
+      );
+    }
+    if (child?.type === "mathVisual" && child.attrs?.attrs?.mathBuilder) {
+      const grid = structureGridFromObject({
+        nodeType: "mathVisual", attrs: child.attrs, objId: "preview", family: "table", label: "Object", afterLine: 0,
+      });
+      if (grid) return (
+        <div key={index} className="my-2"><StructureStage
+          structureId={grid.structureId} structureAttrs={grid.structureAttrs} cells={grid.cells} /></div>
       );
     }
     if (child?.type === "geometryDiagram") {

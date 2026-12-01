@@ -9,6 +9,7 @@
 // paragraph, heading, list or math is an object. No allow-list of table or
 // diagram types exists anywhere, so future assets are supported automatically.
 
+import { mathBuilderById } from "@/lib/lessonnotes/assets/mathBuilders";
 import { TABLES } from "@/lib/lessonnotes/assets/tables";
 
 export type ObjectFamily = "table" | "diagram" | "object";
@@ -128,7 +129,7 @@ export const flattenObjectAttrs = (attrs: Record<string, any> = {}): Record<stri
 };
 
 const looksLikeTable = (nodeType: string, attrs: Record<string, any>): boolean => {
-  if (/table/i.test(nodeType)) return true;
+  if (/table/i.test(nodeType) || isMathBuilderObject({ attrs })) return true;
   const flat = flattenObjectAttrs(attrs);
   const hints = [
     attrs?.family,
@@ -160,6 +161,17 @@ export const isFloatableObject = (
   o: Pick<SolutionObject, "family" | "floatable">,
 ): boolean => o.floatable === false ? false : !isDiagramFamily(o.family);
 
+const builderOf = (attrs: Record<string, unknown>) => {
+  const id = flattenObjectAttrs(attrs).mathBuilder;
+  return typeof id === "string" ? mathBuilderById(id) : undefined;
+};
+
+export const isMathBuilderObject = (o: Pick<SolutionObject, "attrs">): boolean =>
+  !!builderOf(o.attrs);
+
+export const isNoteObject = (o: SolutionObject): boolean =>
+  isMathBuilderObject(o) || !isFloatableObject(o);
+
 export const isPuzzleDiagram = (o: Pick<SolutionObject, "nodeType" | "attrs">): boolean =>
   (o.nodeType === "geometryDiagram" && Array.isArray(o.attrs?.scene?.objects)) ||
   (o.nodeType === "smartGraph" && Array.isArray(o.attrs?.shapes) && o.attrs.shapes.length > 0);
@@ -177,8 +189,8 @@ export const objectLayer = (
 ): "solution" | "notes" =>
   isDiagramFamily(family) ? "notes" : inSolution ? "solution" : "notes";
 
-export const familyLabel = (family: ObjectFamily): string =>
-  family === "table" ? "Table" : family === "diagram" ? "Diagram" : "Object";
+export const familyLabel = (family: ObjectFamily, attrs?: Record<string, unknown>): string =>
+  (attrs && builderOf(attrs)?.label) || (family === "table" ? "Table" : family === "diagram" ? "Diagram" : "Object");
 
 export type SolutionItem =
   | { kind: "text"; line: string; index: number }
@@ -219,7 +231,7 @@ export const readSolutionObjects = (contentJson: any): SolutionObject[] => {
     const savedLabel = String(o?.label ?? "");
     const label = savedLabel && savedLabel !== "Diagram" && savedLabel !== "Object"
       ? savedLabel
-      : familyLabel(family);
+      : familyLabel(family, attrs);
     out.push({
       objId: String(o?.objId ?? `${nodeType}#0`),
       nodeType,
@@ -262,7 +274,7 @@ export const assignNoteObjects = <T,>(
   const byIndex = new Map<number, SolutionObject[]>();
   const leading: SolutionObject[] = [];
   const noteObjects = (objects ?? [])
-    .filter((o) => !isFloatableObject(o))
+    .filter(isNoteObject)
     .sort(compareObjectPlacement);
   for (const object of noteObjects) {
     // The object sits immediately BEFORE its `afterLine`.

@@ -3,6 +3,7 @@
 // one AssetDef, no editor code changes required.
 
 export type AssetCategory =
+  | "Math Builders"
   | "Symbols"
   | "Structures"
   | "Diagrams"

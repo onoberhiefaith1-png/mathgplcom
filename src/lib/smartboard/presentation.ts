@@ -17,7 +17,7 @@ import { toUnicodeMath, isStillDirty } from "@/lib/notebook/unicodeMath";
 import { extractTermsFromAscii, dropContextualLeadingPlus } from "./floatingExtractor";
 import { expandMatrixFillers, matrixLineChips } from "@/lib/floating/matrixChips";
 import type { SolutionObject } from "@/lib/floating/solutionItems";
-import { readSolutionObjects, isFloatableObject, isPuzzleDiagram, sortByPlacement } from "@/lib/floating/solutionItems";
+import { assignNoteObjects, readSolutionObjects, isMathBuilderObject, isNoteObject, isPuzzleDiagram, sortByPlacement } from "@/lib/floating/solutionItems";
 import { boardObjects, orderByPlacement } from "@/lib/lessonnotes/lessonOutline";
 import { refreshDiagramCopy } from "@/lib/floating/diagramSource";
 
@@ -35,17 +35,13 @@ const blockObjects = (block?: BlockRow | null): SolutionObject[] => {
  *  render with the question/note block they belong to, in document order. */
 const solutionNotesObjects = (block?: BlockRow | null): SolutionObject[] => {
   const raw = (block as any)?.content_json?.objects;
-  return orderByPlacement(readSolutionObjects({ objects: raw }).filter(isPuzzleDiagram));
+  return orderByPlacement(readSolutionObjects({ objects: raw }).filter((o) => isPuzzleDiagram(o) || isMathBuilderObject(o)));
 };
 
 /** Restore persisted note-attached objects (diagrams). Floatable objects can
  *  never be note content, so they are dropped defensively. */
 const readNoteObjects = (raw: any): SolutionObject[] =>
-  sortByPlacement(
-    readSolutionObjects({ objects: Array.isArray(raw) ? raw : [] }).filter(
-      (o) => !isFloatableObject(o),
-    ),
-  );
+  sortByPlacement(readSolutionObjects({ objects: Array.isArray(raw) ? raw : [] }).filter(isNoteObject));
 
 export type BeatKind =
   | "text"            // intro/explanation/summary — full block
@@ -286,7 +282,7 @@ const notesOnlyRows = (
     .filter((r) => r.notebook)
     .map((r) => ({ row: emptyRow(r.notebook), line: r.line }));
 
-  const diagrams = sortByPlacement((noteObjects ?? []).filter((o) => !isFloatableObject(o)));
+  const diagrams = sortByPlacement((noteObjects ?? []).filter((o) => isNoteObject(o)));
   if (diagrams.length === 0) return rows.map((r) => r.row);
   if (rows.length === 0) {
     const only = emptyRow(undefined);
@@ -661,7 +657,44 @@ export const buildReservoirs = (sections: SectionRow[]): Reservoir[] => {
 
 
 
-      const fallbackDiagrams = lines.length ? [] : solutionNotesObjects(solutionBlock);
+      const rawHighlights = Array.isArray(sub.floating_highlights) ? sub.floating_highlights : [];
+      const activeBuilderIds = new Set(readSolutionObjects({
+        objects: rawHighlights.flatMap((entry: { object?: unknown }) => entry?.object ? [entry.object] : []),
+      }).filter(isMathBuilderObject).map((object) => object.objId));
+      const fallbackDiagrams = lines.length ? [] : solutionNotesObjects(solutionBlock)
+        .filter((object) => !activeBuilderIds.has(object.objId));
+      if (lines.length) {
+        // A completed builder can be added after Floating Numbers were last saved.
+        // Place it with the notes from the relevant line even before regeneration.
+        const alreadyPlaced = new Set(lines.flatMap((line) => (line.noteObjects ?? []).map((object) => object.objId)));
+        const missing = solutionSourceObjects.filter((object) =>
+          isMathBuilderObject(object) && !alreadyPlaced.has(object.objId) && !activeBuilderIds.has(object.objId) &&
+          !lines.some((line) => line.table?.objId === object.objId),
+        );
+        if (missing.length) {
+          const positions = new Map<string, number>();
+          for (const highlight of rawHighlights) {
+            if (highlight.object?.objId) {
+              positions.set(highlight.object.objId, Number(highlight.object.afterLine) - 0.5);
+            } else if (highlight.uid && highlight.tokens?.length) {
+              positions.set(highlight.uid, Math.min(...highlight.tokens.map((token: { line: number }) => token.line)));
+            }
+          }
+          const anchors = lines.flatMap((entry) => {
+            const pos = positions.get(entry.table?.objId ?? entry.sourceUid ?? "");
+            return typeof pos === "number" && Number.isFinite(pos) ? [{ entry, pos }] : [];
+          }).sort((a, b) => a.pos - b.pos);
+          const { byIndex, leading } = assignNoteObjects(anchors, missing);
+          for (const [index, objects] of byIndex) {
+            const row = anchors[index].entry;
+            row.noteObjects = sortByPlacement([...(row.noteObjects ?? []), ...objects]);
+          }
+          if (leading.length) {
+            lines.unshift({ equation: "", fillers: [], containers: [], fragmentStart: 0, fragmentEnd: 0,
+              notebookOnly: true, noteObjects: leading });
+          }
+        }
+      }
       if (fallbackDiagrams.length) {
         for (const note of notesOnlyRows(parsedSolution, fallbackDiagrams)) {
           lines.push({ ...note, fragmentStart: 0, fragmentEnd: 0 });

@@ -367,6 +367,18 @@ export const allCellKeys = (grid: TableGrid): string[] => {
  *  first data row acts as the heading row and is retained by default. */
 export const defaultRetainedCells = (grid: TableGrid): string[] => {
   if (!grid || grid.object || grid.isMatrix) return [];
+  const attrs = grid.structureAttrs;
+  if (attrs?.mathBuilder) {
+    const givenCells = attrs.givenCells;
+    const defaultCells = attrs.mathBuilder === "baseConversion" ? ["0:0", "0:1"] : [];
+    return (Array.isArray(givenCells) ? givenCells : defaultCells).filter(
+      (key): key is string => {
+        if (typeof key !== "string" || isStaticCell(grid, key)) return false;
+        const cell = parseCellKey(key);
+        return !!cell && !!String(grid.cells[cell.r]?.[cell.c] ?? "").trim();
+      },
+    );
+  }
   if ((grid.headers ?? []).some((h) => String(h ?? "").trim().length > 0)) return [];
   if (!grid.rows || !grid.cols) return [];
   return Array.from({ length: grid.cols }, (_, c) => cellKey(0, c)).filter(

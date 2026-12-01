@@ -26,6 +26,21 @@ export interface WorkspaceTool {
 /** Node-backed workspace tools (the toolbar buttons a teacher would press). */
 export const NODE_TOOLS: WorkspaceTool[] = [
   {
+    id: "mathBuilder",
+    label: "Math Builders",
+    usage:
+      'When showing a worked number-base conversion, LCM/HCF ladder, prime factorisation ladder, long division, two-set Venn diagram or bar chart, insert the corresponding editable Math Builder on its own line at the relevant solution step. For baseConversion pass decimal and base (2 to 36); the app calculates the steps. For lcmLadder, hcfLadder or primeLadder give divisors separated by pipes and one pipe-separated number row per step, including the starting and final rows (semicolon-separated). For longDivision give divisor and dividend; the app calculates and aligns the quotient and working. For venn pass two sets and four counts in order left only, intersection, right only, outside (use pipes). For barChart pass pipe-separated labels and values, an axisMax at least as high as the tallest bar, and optional title, axisLabel and pipe-separated hex colors. Use the given numbers, complete the worked example, and avoid inventing data.',
+    example: [
+      '[[tool:mathBuilder kind="baseConversion" decimal="25" base="2"]]',
+      '[[tool:mathBuilder kind="lcmLadder" divisors="2|3|2|2|3" rows="18|24;9|12;3|4;3|2;3|1;1|1"]]',
+      '[[tool:mathBuilder kind="hcfLadder" divisors="2|2|3" rows="48|60;24|30;12|15;4|5"]]',
+      '[[tool:mathBuilder kind="venn" sets="Maths|Science" counts="15|10|8|7"]]',
+      '[[tool:mathBuilder kind="barChart" labels="Mon|Tue|Wed" values="5|8|3" axisMax="10" axisLabel="Books"]]',
+      '[[tool:mathBuilder kind="primeLadder" divisors="2|2|3|7" rows="84;42;21;7;1"]]',
+      '[[tool:mathBuilder kind="longDivision" divisor="24" dividend="936"]]',
+    ].join("\n  "),
+  },
+  {
     id: "smartTable",
     label: "Smart Table",
     usage:

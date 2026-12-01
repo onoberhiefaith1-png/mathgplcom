@@ -10,6 +10,7 @@ import { SmartTable } from "../smarttable/SmartTable";
 import { SmartChart } from "../smartchart/SmartChart";
 import { PlaceValueChart } from "../arithmetic/PlaceValueChart";
 import { LongDivision } from "../arithmetic/LongDivision";
+import { BarBuilder, VennBuilder } from "../mathBuilders/MathBuilderVisuals";
 import { DivisionLadder } from "../arithmetic/DivisionLadder";
 import { BaseConversion } from "../arithmetic/BaseConversion";
 import { FractionWall } from "../arithmetic/FractionWall";
@@ -365,6 +366,8 @@ export function LivingDiagram({ variant, family, attrs, assetId, selected, onCha
       case "smarttable":       return <SmartTable attrs={attrs} onChange={onChange} selected={editSelected} onDelete={onDeleteDiagram} onAddGraph={onAddGraph} />;
       case "placeValueChart":  return <PlaceValueChart attrs={attrs} onChange={onChange} selected={editSelected} />;
       case "longDivision":     return <LongDivision attrs={attrs} onChange={onChange} selected={editSelected} />;
+      case "builderBar":      return <BarBuilder attrs={attrs} onChange={onChange} selected={editSelected} />;
+      case "builderVenn":     return <VennBuilder attrs={attrs} onChange={onChange} selected={editSelected} />;
       case "divisionLadder":   return <DivisionLadder attrs={attrs} onChange={onChange} selected={editSelected} />;
       case "baseConversion":   return <BaseConversion attrs={attrs} onChange={onChange} selected={editSelected} />;
       case "fractionWall":     return <FractionWall attrs={attrs} onChange={onChange} selected={editSelected} />;
@@ -379,6 +382,7 @@ export function LivingDiagram({ variant, family, attrs, assetId, selected, onCha
   if (arithmeticNode) {
     return (
       <SelectionFrame
+        block={family === "builderBar" || family === "builderVenn"}
         selected={editSelected}
         onEdit={toggleEditor}
         presenting={presenting && !editorOpen && !selected}
