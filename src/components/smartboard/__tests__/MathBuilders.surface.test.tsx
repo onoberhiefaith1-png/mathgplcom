@@ -8,6 +8,7 @@ import { VerticalWorkingBuilder } from "@/components/lessonnotes/extensions/visu
 import { divisionWorking } from "@/lib/lessonnotes/assets/divisionWorking";
 import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
 import { StructureStage } from "@/components/structures/StructureStage";
+import { PieBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/TreeAndPieBuilders";
 import { insertAsset } from "@/lib/lessonnotes/assets/insert";
 import { mathBuilderById } from "@/lib/lessonnotes/assets/mathBuilders";
 
@@ -47,7 +48,7 @@ it("replaces the @ command with a native editable bar chart at that exact locati
   }
 });
 
-it("shows retained bars and routes a Smart Board click to the selected answer cell", async () => {
+it("shows retained bars and routes a Smart Board drag to the selected answer cell", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -58,18 +59,21 @@ it("shows retained bars and routes a Smart Board click to the selected answer ce
       structureId="builderbar" structureAttrs={{ labels: ["Mon", "Tue"], values: ["4", "9"], axisMax: 10, mathBuilder: "barChart" }}
       cells={[["4"], [""]]} lockedKeys={["0:0"]} editable onCellFocus={onCellFocus} onCellChange={onCellChange}
     />));
-    const inputs = host.querySelectorAll<HTMLInputElement>("input");
-    expect(inputs[0].value).toBe("4");
-    expect(inputs[0].readOnly).toBe(true);
-    expect(inputs[1].value).toBe("");
+    expect(host.querySelectorAll('input[type="number"]')).toHaveLength(0);
+    const retained = host.querySelector<HTMLButtonElement>('button[data-sb-cell="0:0"]')!;
     const target = host.querySelector<HTMLButtonElement>('button[data-sb-cell="1:0"]')!;
-    vi.spyOn(target, "getBoundingClientRect").mockReturnValue({ height: 100, bottom: 100 } as DOMRect);
+    expect(retained.disabled).toBe(true);
+    expect(retained.querySelector('span[style*="height"]')?.getAttribute("style") ?? "").toMatch(/height:\s*40%/);
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue({ height: 100, bottom: 100, top: 0, left: 0, right: 40, width: 40, x: 0, y: 0, toJSON() {} } as DOMRect);
     await act(async () => {
-      target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: 40, detail: 1 }));
+      target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientY: 40, button: 0, buttons: 1 }));
     });
     expect(onCellFocus).toHaveBeenCalledWith("1:0");
     expect(onCellChange).toHaveBeenCalledExactlyOnceWith("1:0", "6");
+    await act(async () => {
+      target.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientY: 20, button: 0, buttons: 1 }));
+    });
+    expect(onCellChange).toHaveBeenLastCalledWith("1:0", "8");
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -98,7 +102,13 @@ it("renders a decimal layout and a pie without exposing unset answers", async ()
     />));
     expect(host.querySelectorAll("svg path")).toHaveLength(1);
     expect(host.textContent).toContain("Total 180° of 360°");
-    expect(host.querySelector<HTMLButtonElement>('button[data-sb-cell="1:0"]')?.textContent).toBe("□");
+    expect(host.querySelectorAll('input[type="number"]')).toHaveLength(0);
+    expect(host.querySelector('button[data-sb-cell="1:0"]')).toBeNull();
+    const emptyKey = host.querySelector<HTMLInputElement>('input[type="range"][data-sb-cell="1:0"]')!;
+    const keptKey = host.querySelector<HTMLInputElement>('input[type="range"][data-sb-cell="0:0"]')!;
+    expect(emptyKey.value).toBe("0");
+    expect(keptKey.value).toBe("180");
+    expect(keptKey.readOnly).toBe(true);
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -238,6 +248,37 @@ it("NB-22: base-10 vertical addition is unchanged — no carry arrows and no rad
     expect(carry?.className).not.toMatch(/text-muted-foreground/);
     expect(host.textContent).toContain("Tens");
     expect(host.textContent).toContain("Units");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("lets a student set a pie slice from the interactive key, not a typed cell", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onChange = vi.fn();
+  try {
+    await act(async () => root.render(<PieBuilder board
+      attrs={{ mathBuilder: "pieChart", labels: ["Books", "Games"], values: ["180", ""] }}
+      onChange={onChange}
+    />));
+    expect(host.querySelectorAll('input[type="number"]')).toHaveLength(0);
+    expect(host.querySelector('button[data-sb-cell]')).toBeNull();
+    const slider = host.querySelector<HTMLInputElement>('input[type="range"][data-sb-cell="1:0"]')!;
+    expect(slider?.value).toBe("0");
+    expect(slider.getAttribute("aria-label")).toBe("Angle for Games");
+    const svg = host.querySelector<SVGSVGElement>('svg[aria-label="Pie chart"]')!;
+    vi.spyOn(svg, "getBoundingClientRect").mockReturnValue({
+      width: 200, height: 200, left: 0, top: 0, right: 200, bottom: 200, x: 0, y: 0, toJSON() {},
+    } as DOMRect);
+    // 270° is the left of the pie — unallocated after the 180° Books slice — and
+    // grows the empty Games key to 90°.
+    await act(async () => {
+      svg.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 12, clientY: 100 }));
+    });
+    expect(onChange).toHaveBeenCalledWith({ values: ["180", "90"] });
   } finally {
     await act(async () => root.unmount());
     host.remove();

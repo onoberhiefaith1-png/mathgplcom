@@ -71,12 +71,12 @@ import {
   cellFitsLine,
   defaultRetainedCells,
   detectTableOrientation,
+  isMathBuilderActivity,
   type TableGrid,
   type TableOrientation,
   tokenizeCalculation,
   subcellExpr,
 } from "@/lib/floating/tableGrid";
-import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
 import { expandMatrixFillers, matrixLineChips } from "@/lib/floating/matrixChips";
 import DurationInput from "@/components/common/DurationInput";
 import { MAX_LINE_SECONDS } from "@/components/common/MinuteSecondInput";
@@ -1396,7 +1396,7 @@ const FloatingNumbersPage = () => {
      Orientation / Generate / Retention are independent controls. */
 
   const tableOrientation = (grid: TableGrid, configured?: TableOrientation): TableOrientation =>
-    configured ?? (isNumberBaseAddition(grid.structureAttrs) ? detectTableOrientation(grid) : "row");
+    configured ?? (isMathBuilderActivity(grid) ? detectTableOrientation(grid) : "row");
 
   const [tableConfig, setTableConfig] = useState<
     Record<string, { orientation: TableOrientation; retained: string[]; graphScore?: GraphScore; graphAxes?: GraphAxes }>

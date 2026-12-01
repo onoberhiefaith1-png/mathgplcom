@@ -78,6 +78,53 @@ export interface TableGrid {
   graphExpectedLines?: unknown;
 }
 
+/** Structures that follow the Math Builder / Smart Structure law (not Smart Table). */
+const MATH_BUILDER_STRUCTURE_IDS = new Set([
+  "buildervertical",
+  "builderdivision",
+  "builderfactortree",
+  "buildermapping",
+  "builderbar",
+  "builderpie",
+  "builderprobability",
+  "buildervenn",
+  "divisionladder",
+  "primefactorisation",
+  "placevaluechart",
+  "baseconversion",
+  "longdivision",
+]);
+
+/** Stacked / stepped builders are always a row of working, one step per line. */
+const ROW_MATH_BUILDERS = new Set([
+  "verticalAddition",
+  "verticalSubtraction",
+  "verticalMultiplication",
+  "baseAddition",
+  "baseSubtraction",
+  "baseMultiplication",
+  "decimalArithmetic",
+  "baseConversion",
+  "lcmLadder",
+  "hcfLadder",
+  "primeLadder",
+  "shortDivision",
+  "longDivision",
+  "baseDivision",
+  "polynomialLongDivision",
+  "syntheticDivision",
+  "squareRootWorking",
+]);
+
+/** True for Math Builder and the shared arithmetic structures, never Smart Table. */
+export const isMathBuilderActivity = (
+  grid: Pick<TableGrid, "structureAttrs" | "structureId"> | null | undefined,
+): boolean => {
+  if (!grid) return false;
+  if (grid.structureAttrs?.mathBuilder) return true;
+  return MATH_BUILDER_STRUCTURE_IDS.has(String(grid.structureId ?? ""));
+};
+
 /** A grid that is really a single non-table object (diagram / graph / 3D /
  *  animation / image). Every object in a solution travels through the
  *  Floating Number pipeline; the ones without cells simply become one
@@ -369,9 +416,10 @@ export const allCellKeys = (grid: TableGrid): string[] => {
 export const defaultRetainedCells = (grid: TableGrid): string[] => {
   if (!grid || grid.object || grid.isMatrix) return [];
   const attrs = grid.structureAttrs;
-  // Number-base addition: the smartboard starts empty so students enter
-  // every digit with Floating Numbers. Headers, operators and the base
-  // label are drawn by the builder and are never retained cells.
+  // Retention judgment: keep only intentionally given prompt data
+  // (addends, dividend, factor-tree root, ladder start row, conversion
+  // start + first base). Working, answers, bar heights and pie angles
+  // start empty. Number-base addition retains nothing.
   if (isNumberBaseAddition(attrs)) return [];
   if (attrs?.mathBuilder) {
     const givenCells = attrs.givenCells;
@@ -420,12 +468,19 @@ export interface GeneratedTableLine {
 
 /**
  * Infer whether a highlighted grid is naturally row- or column-oriented.
- * Number-base addition is always a stack of numbers (rows). Otherwise the
- * axis whose non-empty lines are longer (more filled cells on average) wins.
- * The workspace Row/Column toggle remains an override.
+ * Vertical arithmetic, ladders, conversion, place-value and long division
+ * are a stack of steps (rows). Otherwise the axis whose non-empty lines
+ * are longer (more filled cells on average) wins. The workspace
+ * Row/Column toggle remains an override.
  */
 export const detectTableOrientation = (grid: TableGrid): Exclude<TableOrientation, "subcell"> => {
-  if (isNumberBaseAddition(grid.structureAttrs)) return "row";
+  const kind = String(grid.structureAttrs?.mathBuilder ?? "");
+  if (
+    isNumberBaseAddition(grid.structureAttrs)
+    || ROW_MATH_BUILDERS.has(kind)
+    || MATH_BUILDER_STRUCTURE_IDS.has(String(grid.structureId ?? ""))
+      && !["builderbar", "builderpie", "buildervenn", "builderprobability", "buildermapping", "builderfactortree"].includes(String(grid.structureId ?? ""))
+  ) return "row";
   const filled = (keys: string[]) => keys.filter((k) => !isStaticCell(grid, k) && cellValue(grid, k).trim()).length;
   let rowSum = 0, rowN = 0, colSum = 0, colN = 0;
   for (let r = 0; r < grid.rows; r++) {
@@ -445,14 +500,23 @@ export const detectTableOrientation = (grid: TableGrid): Exclude<TableOrientatio
  *  become Floating Numbers. They are drawn by the builder, not as cells;
  *  this is a backstop if they ever appear in the grid. */
 const PLACE_VALUE = /^(?:\d+s|\d+\^\d+)$/;
+const STRUCTURAL_TOKEN = /^(?:[+\-−×÷=]|Hundreds|Tens|Units|Thousands|Ones|Hundredths|Tenths)$/i;
 const isPlaceValueHeading = (value: string) => PLACE_VALUE.test(value.trim());
+
+const isBaseConversionGrid = (grid: TableGrid): boolean =>
+  grid.structureId === "baseconversion" || grid.structureAttrs?.mathBuilder === "baseConversion";
 
 const capturableKeys = (grid: TableGrid, keys: string[]): string[] => {
   const headings = new Set((grid.headers ?? []).map((h) => String(h ?? "").trim()).filter(Boolean));
+  const skipBaseCol = isBaseConversionGrid(grid);
   return keys.filter((k) => {
     const v = cellValue(grid, k).trim();
     if (!v) return true;
-    if (headings.has(v) || isPlaceValueHeading(v)) return false;
+    if (headings.has(v) || isPlaceValueHeading(v) || STRUCTURAL_TOKEN.test(v)) return false;
+    if (skipBaseCol) {
+      const pos = parseCellKey(k);
+      if (pos?.c === 0) return false;
+    }
     return true;
   });
 };
@@ -488,10 +552,8 @@ export const generateTableLines = (
       const keys = capturableKeys(grid, editable(Array.from({ length: grid.cols }, (_, c) => cellKey(r, c))));
       const values = keys.map((k) => cellValue(grid, k)).filter((v) => v.trim().length > 0);
       if (!values.length) continue;
-      const role = isNumberBaseAddition(grid.structureAttrs)
-        ? String((grid.structureAttrs as { rows?: { role?: string }[] } | undefined)?.rows?.[r]?.role ?? "")
-        : "";
-      out.push({ cellKeys: keys, values, label: role || (isNumberBaseAddition(grid.structureAttrs) ? "" : `Row ${r + 1}`) });
+      const role = String((grid.structureAttrs as { rows?: { role?: string }[] } | undefined)?.rows?.[r]?.role ?? "");
+      out.push({ cellKeys: keys, values, label: role || (isMathBuilderActivity(grid) ? "" : `Row ${r + 1}`) });
     }
   } else {
     for (let c = 0; c < grid.cols; c++) {
@@ -502,7 +564,7 @@ export const generateTableLines = (
       out.push({
         cellKeys: keys,
         values,
-        label: isPlaceValueHeading(heading) || isNumberBaseAddition(grid.structureAttrs) ? "" : (heading || `Column ${c + 1}`),
+        label: isPlaceValueHeading(heading) || isMathBuilderActivity(grid) ? "" : (heading || `Column ${c + 1}`),
       });
     }
   }

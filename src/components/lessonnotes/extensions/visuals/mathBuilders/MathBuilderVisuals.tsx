@@ -87,16 +87,40 @@ export function BarBuilder({ attrs, onChange, selected, board }: Props) {
           {labels.map((label, index) => {
             const value = Number(values[index]);
             const height = Number.isFinite(value) ? Math.min(max, Math.max(0, value)) / max : 0;
+            const interactive = board || editableSettings;
+            const setHeightFromClientY = (target: HTMLElement, clientY: number) => {
+              const bounds = target.getBoundingClientRect();
+              if (!bounds.height) return;
+              const fraction = Math.min(1, Math.max(0, (bounds.bottom - clientY) / bounds.height));
+              setValue(index, String(Math.min(max, Math.round(fraction * max))));
+            };
             return (
               <span key={index} className="flex min-w-0 flex-col items-center">
-                <button type="button" data-sb-cell={`${index}:0`} className="relative h-44 w-full border-b border-current"
+                <button type="button" data-sb-cell={`${index}:0`} className="relative h-44 w-full border-b border-current touch-none"
                   aria-label={`Set bar height for ${label || "category " + (index + 1)}`}
-                  onClick={(event) => {
-                    if (event.detail === 0 || (!board && !editableSettings)) return;
-                    const bounds = event.currentTarget.getBoundingClientRect();
-                    if (!bounds.height) return;
-                    const fraction = Math.min(1, Math.max(0, (bounds.bottom - event.clientY) / bounds.height));
-                    setValue(index, String(Math.min(max, Math.round(fraction * max))));
+                  aria-valuemin={0} aria-valuemax={max} aria-valuenow={Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : 0}
+                  onPointerDown={(event) => {
+                    if (!interactive) return;
+                    event.currentTarget.setPointerCapture?.(event.pointerId);
+                    setHeightFromClientY(event.currentTarget, event.clientY);
+                  }}
+                  onPointerMove={(event) => {
+                    if (!interactive) return;
+                    if (event.currentTarget.hasPointerCapture && !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                    if (!(event.buttons & 1) && !event.currentTarget.hasPointerCapture?.(event.pointerId)) return;
+                    setHeightFromClientY(event.currentTarget, event.clientY);
+                  }}
+                  onKeyDown={(event) => {
+                    if (!interactive) return;
+                    const current = Number(values[index]);
+                    const base = Number.isFinite(current) ? current : 0;
+                    if (event.key === "ArrowUp" || event.key === "ArrowRight") {
+                      event.preventDefault();
+                      setValue(index, String(Math.min(max, base + 1)));
+                    } else if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
+                      event.preventDefault();
+                      setValue(index, String(Math.max(0, base - 1)));
+                    }
                   }}>
                   {[0, 1, 2, 3, 4, 5].map((tick) => <span key={tick} aria-hidden="true"
                     className="pointer-events-none absolute inset-x-0 border-t border-current/20" style={{ bottom: tick * 20 + "%" }} />)}
@@ -104,9 +128,9 @@ export function BarBuilder({ attrs, onChange, selected, board }: Props) {
                     style={{ height: height * 100 + "%", backgroundColor: barColor(colors[index]) }} />
                 </button>
                 <span className="w-full min-w-0 break-words px-0.5 pt-1 text-center text-xs">{label}</span>
-                {(board || editableSettings) && (
+                {editableSettings && (
                   <input className={`${controlClass} mt-1 w-full max-w-16 text-center text-xs`}
-                    data-sb-cell={`${index}:0`} type="number" min="0" max={max} step="any" aria-label={`Height for ${label || "category " + (index + 1)}`}
+                    type="number" min="0" max={max} step="any" aria-label={`Height for ${label || "category " + (index + 1)}`}
                     value={values[index] ?? ""} onChange={(e) => {
                       const next = e.target.value;
                       if (!next || (Number(next) >= 0 && Number(next) <= max)) setValue(index, next);

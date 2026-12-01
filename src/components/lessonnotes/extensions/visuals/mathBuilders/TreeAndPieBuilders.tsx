@@ -66,6 +66,39 @@ const point = (degrees: number) => {
   return [100 + 88 * Math.cos(angle), 100 + 88 * Math.sin(angle)];
 };
 
+
+const pointerAngle = (svg: SVGSVGElement, clientX: number, clientY: number): number => {
+  const rect = svg.getBoundingClientRect();
+  const dx = clientX - (rect.left + rect.width / 2);
+  const dy = clientY - (rect.top + rect.height / 2);
+  let degrees = Math.atan2(dy, dx) * 180 / Math.PI + 90;
+  if (degrees < 0) degrees += 360;
+  return degrees;
+};
+
+const angleToSlice = (
+  degrees: number,
+  sectors: { start: number; end: number }[],
+  angles: number[],
+): number | null => {
+  const hit = sectors.findIndex(({ start, end }) => degrees >= start && degrees <= end);
+  if (hit >= 0) return hit;
+  const empty = angles.findIndex((angle) => angle <= 0);
+  return empty >= 0 ? empty : (angles.length ? angles.length - 1 : null);
+};
+
+const applySliceAngle = (
+  index: number,
+  degrees: number,
+  sectors: { start: number; end: number }[],
+  setAngle: (index: number, next: string) => void,
+) => {
+  const start = sectors[index]?.start ?? 0;
+  let span = degrees - start;
+  if (span < 0) span += 360;
+  setAngle(index, String(Math.round(Math.min(360, Math.max(0, span)))));
+};
+
 export function PieBuilder({ attrs, onChange, selected, board }: Props) {
   const stored = strings(attrs.labels).slice(0, 12);
   const labels = stored.length ? stored : ["A", "B", "C"];
@@ -92,13 +125,32 @@ export function PieBuilder({ attrs, onChange, selected, board }: Props) {
   return (
     <span className="block w-full max-w-xl">
       <span className="flex flex-wrap items-center gap-4">
-        <svg viewBox="0 0 200 200" className="h-48 w-48" role="img" aria-label="Pie chart">
+        <svg viewBox="0 0 200 200" className="h-48 w-48 touch-none" role="img" aria-label="Pie chart"
+          onPointerDown={(event) => {
+            if (!board) return;
+            const svg = event.currentTarget;
+            const slice = angleToSlice(pointerAngle(svg, event.clientX, event.clientY), sectors, angles);
+            if (slice == null) return;
+            svg.setPointerCapture?.(event.pointerId);
+            (svg as SVGSVGElement & { dataset: DOMStringMap }).dataset.dragSlice = String(slice);
+            applySliceAngle(slice, pointerAngle(svg, event.clientX, event.clientY), sectors, setAngle);
+          }}
+          onPointerMove={(event) => {
+            if (!board) return;
+            const svg = event.currentTarget;
+            const raw = svg.dataset.dragSlice;
+            if (raw == null) return;
+            if (svg.hasPointerCapture && event.pointerId != null && !svg.hasPointerCapture(event.pointerId) && !(event.buttons & 1)) return;
+            applySliceAngle(Number(raw), pointerAngle(svg, event.clientX, event.clientY), sectors, setAngle);
+          }}
+          onPointerUp={(event) => { delete event.currentTarget.dataset.dragSlice; }}
+          onPointerCancel={(event) => { delete event.currentTarget.dataset.dragSlice; }}>
           <circle cx="100" cy="100" r="88" fill="none" stroke="currentColor" strokeWidth="2" />
           {sectors.map(({ start, end }, i) => {
             const span = end - start;
             if (span <= 0) return null;
-            if (span >= 360) return <circle key={i} cx="100" cy="100" r="88" fill={colors[i]} stroke="currentColor" />;
-            return <path key={i} fill={colors[i]} stroke="currentColor"
+            if (span >= 360) return <circle key={i} cx="100" cy="100" r="88" fill={colors[i]} stroke="currentColor" data-sb-cell={i + ":0"} />;
+            return <path key={i} fill={colors[i]} stroke="currentColor" data-sb-cell={i + ":0"}
               d={`M 100 100 L ${point(start).join(" ")} A 88 88 0 ${span > 180 ? 1 : 0} 1 ${point(end).join(" ")} Z`} />;
           })}
         </svg>
@@ -109,11 +161,15 @@ export function PieBuilder({ attrs, onChange, selected, board }: Props) {
               {settings ? <input className={`${inputClass} w-24`} aria-label={`Category ${i + 1}`} value={label}
                 onChange={(e) => onChange({ labels: labels.map((v, j) => j === i ? e.target.value : v) })} /> :
                 <span className="mr-auto">{label}</span>}
-              {settings || board ? <SmartCell cellKey={i + ":0"} ariaLabel={`Angle for ${label}`} value={values[i] ?? ""} placeholder="□"
+              {settings ? <SmartCell cellKey={i + ":0"} ariaLabel={`Angle for ${label}`} value={values[i] ?? ""} placeholder="□"
                 onChange={(next) => {
                   if (!next || (Number.isFinite(Number(next)) && Number(next) >= 0 && Number(next) <= 360)) setAngle(i, next);
-                }} /> : values[i]}
-              {values[i] || settings || board ? "°" : null}
+                }} /> : board ? (
+                <input type="range" min={0} max={360} step={1} data-sb-cell={i + ":0"}
+                  aria-label={`Angle for ${label}`} className="w-24 accent-current"
+                  value={angles[i]} onChange={(e) => setAngle(i, e.target.value)} />
+              ) : values[i]}
+              {settings || board || values[i] ? (board ? `${angles[i]}°` : "°") : null}
               {settings && (
                 <>
                   <input type="color" aria-label={`Colour for ${label}`} value={colors[i]}

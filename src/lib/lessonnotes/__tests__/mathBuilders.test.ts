@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { BlockRow, SectionRow } from "@/hooks/useNotebook";
 import { attrsWithGrid } from "@/lib/floating/structureGrid";
 import { assignNoteObjects, isFloatableObject, readSolutionObjects } from "@/lib/floating/solutionItems";
-import { defaultRetainedCells, detectTableOrientation, generateTableLines, gridFromObject } from "@/lib/floating/tableGrid";
+import { defaultRetainedCells, detectTableOrientation, generateTableLines, gridFromObject, isMathBuilderActivity, type TableGrid } from "@/lib/floating/tableGrid";
+import { structureGridFromObject } from "@/lib/floating/structureGrid";
 import { MATH_BUILDERS } from "@/lib/lessonnotes/assets/mathBuilders";
 import { aiTextToNodes } from "@/lib/lessonnotes/aiToNodes";
 import { splitDirectives } from "@/lib/lessonnotes/ai/materializeDirectives";
@@ -68,7 +69,9 @@ describe("Math Builders", () => {
       ["2", "25", "1"], ["2", "12", "0"], ["2", "6", "0"], ["2", "3", "1"], ["2", "1", "1"],
     ]);
     expect(defaultRetainedCells(grid)).toEqual(["0:0", "0:1"]);
-    expect(generateTableLines(grid, "column")[0].cellKeys).toContain("1:0");
+    const columnLines = generateTableLines(grid, "column");
+    expect(columnLines.every((line) => line.cellKeys.every((key) => !key.endsWith(":0")))).toBe(true);
+    expect(columnLines[0].values).toEqual(["25", "12", "6", "3", "1"]);
     const board = attrsWithGrid(grid.structureId!, { ...grid.structureAttrs, attrs: object.attrs.attrs }, [
       ["2", "25", ""], ["", "", ""],
     ]);
@@ -261,5 +264,156 @@ describe("NB-22 number-base addition — capture, orientation, empty board", () 
     const addition = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalAddition" first="687" second="458"]]'))!;
     expect(defaultRetainedCells(addition)).toEqual(["1:1", "1:2", "1:3", "2:1", "2:2", "2:3"]);
     expect(addition.staticCells).toContain("0:3");
+  });
+});
+
+const emptyBoardCells = (grid: TableGrid): string[][] => {
+  const retained = new Set(defaultRetainedCells(grid));
+  return grid.cells.map((row, r) => row.map((value, c) => (retained.has(`${r}:${c}`) ? value : "")));
+};
+
+const capturedValues = (grid: TableGrid) =>
+  generateTableLines(grid, detectTableOrientation(grid)).flatMap((line) => line.values);
+
+const hasRowN = (grid: TableGrid) =>
+  generateTableLines(grid, "row").some((line) => /^Row\s\d/.test(line.label))
+  || generateTableLines(grid, "column").some((line) => /^Column\s\d/.test(line.label));
+
+describe("NB-22 follow-up — Smart Table principle across Math Builders", () => {
+  it("does not change Smart Table labels, header-retention, or default row orientation", () => {
+    const smart = {
+      objId: "t",
+      label: "Table",
+      headers: ["A", "B"],
+      cells: [["3", "5"], ["8", "2"]],
+      rows: 2,
+      cols: 2,
+    } as TableGrid;
+    expect(isMathBuilderActivity(smart)).toBe(false);
+    expect(defaultRetainedCells(smart)).toEqual([]);
+    expect(generateTableLines(smart, "row").map((line) => line.label)).toEqual(["Row 1", "Row 2"]);
+    expect(generateTableLines(smart, "column").map((line) => line.label)).toEqual(["A", "B"]);
+
+    const plain = { ...smart, headers: ["", ""] };
+    expect(defaultRetainedCells(plain)).toEqual(["0:0", "0:1"]);
+    expect(generateTableLines(plain, "row")[0].label).toBe("Row 1");
+  });
+
+  it("multiplication: keeps the factors as given data, captures only digits, and opens working empty", () => {
+    const grid = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalMultiplication" first="36" second="24"]]'))!;
+    expect(isMathBuilderActivity(grid)).toBe(true);
+    expect(detectTableOrientation(grid)).toBe("row");
+    expect(hasRowN(grid)).toBe(false);
+    expect(defaultRetainedCells(grid).sort()).toEqual(
+      (grid.structureAttrs?.givenCells as string[]).slice().sort(),
+    );
+    const captured = capturedValues(grid);
+    expect(captured.every((value) => /^\d+$/.test(value))).toBe(true);
+    expect(captured).not.toEqual(expect.arrayContaining(["Hundreds", "Tens", "Units", "×", "x", "+"]));
+    const board = emptyBoardCells(grid);
+    const given = new Set(defaultRetainedCells(grid));
+    expect(board[0].every((value, c) => (given.has(`0:${c}`) ? value : value === ""))).toBe(true);
+    // Partial products and the result start empty; the two factors stay.
+    expect(board.at(-1)?.every((value) => value === "")).toBe(true);
+    expect(board[0].join("")).not.toBe("");
+    expect(board[1].join("")).not.toBe("");
+  });
+
+  it("base-10 addition and hundreds/tens/units keep the addends and leave carry and total empty", () => {
+    const addition = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalAddition" first="687" second="458"]]'))!;
+    expect(detectTableOrientation(addition)).toBe("row");
+    expect(hasRowN(addition)).toBe(false);
+    expect(defaultRetainedCells(addition)).toEqual(["1:1", "1:2", "1:3", "2:1", "2:2", "2:3"]);
+    expect(capturedValues(addition)).not.toEqual(expect.arrayContaining(["Hundreds", "Tens", "Units", "+"]));
+    const board = emptyBoardCells(addition);
+    expect(board[0].every((value) => value === "")).toBe(true);
+    expect(board[1]).toEqual(["", "6", "8", "7"]);
+    expect(board[2]).toEqual(["", "4", "5", "8"]);
+    expect(board[3].every((value) => value === "")).toBe(true);
+    expect(generateTableLines(addition, "row").map((line) => line.label)).toEqual([
+      "Carry", "First number", "Second number", "Result",
+    ]);
+
+    const place = structureGridFromObject({
+      objId: "pv",
+      nodeType: "placeValueChart",
+      family: "table",
+      label: "Place value",
+      afterLine: 0,
+      attrs: { family: "placeValueChart", wholeHeaders: ["H", "T", "U"], rows: [["6", "8", "7"]] },
+    })!;
+    const placeGrid = { ...place, structureId: "placevaluechart" } as TableGrid;
+    expect(isMathBuilderActivity(placeGrid)).toBe(true);
+    expect(detectTableOrientation(placeGrid)).toBe("row");
+    expect(placeGrid.headers).toEqual(["H", "T", "U"]);
+    expect(defaultRetainedCells(placeGrid)).toEqual([]);
+    expect(hasRowN(placeGrid)).toBe(false);
+    expect(capturedValues(placeGrid)).toEqual(["6", "8", "7"]);
+    expect(emptyBoardCells(placeGrid)).toEqual([["", "", ""]]);
+  });
+
+  it("number-base conversion retains the first base and start value, and never captures the radix column", () => {
+    const grid = gridFromObject(objectFromExample('[[tool:mathBuilder kind="baseConversion" decimal="25" base="2"]]'))!;
+    expect(detectTableOrientation(grid)).toBe("row");
+    expect(hasRowN(grid)).toBe(false);
+    expect(defaultRetainedCells(grid)).toEqual(["0:0", "0:1"]);
+    expect(capturedValues(grid)).toEqual(["25", "1", "12", "0", "6", "0", "3", "1", "1", "1"]);
+    expect(capturedValues(grid).every((value) => value !== "2" || false)).toBe(true);
+    expect(emptyBoardCells(grid)[0]).toEqual(["2", "25", ""]);
+    expect(emptyBoardCells(grid).slice(1).every((row) => row.every((value) => value === ""))).toBe(true);
+  });
+
+  it("LCM, HCF and prime ladders retain the starting numbers and leave working empty", () => {
+    const lcm = gridFromObject(objectFromExample('[[tool:mathBuilder kind="lcmLadder" divisors="2|3|2|2|3" rows="18|24;9|12;3|4;3|2;3|1;1|1"]]'))!;
+    const hcf = gridFromObject(objectFromExample('[[tool:mathBuilder kind="hcfLadder" divisors="2|2|3" rows="48|60;24|30;12|15;4|5"]]'))!;
+    const prime = gridFromObject(objectFromExample('[[tool:mathBuilder kind="primeLadder" divisors="2|2|3|7" rows="84;42;21;7;1"]]'))!;
+    for (const grid of [lcm, hcf, prime]) {
+      expect(detectTableOrientation(grid)).toBe("row");
+      expect(hasRowN(grid)).toBe(false);
+      expect(defaultRetainedCells(grid).sort()).toEqual(
+        (grid.structureAttrs?.givenCells as string[]).slice().sort(),
+      );
+      const board = emptyBoardCells(grid);
+      const given = new Set(defaultRetainedCells(grid));
+      expect(board[0].filter((_, c) => given.has(`0:${c}`)).every(Boolean)).toBe(true);
+      expect(board.slice(1).flat().every((value) => value === "")).toBe(true);
+      expect(capturedValues(grid).some((value) => /^(?:LCM|HCF|R)$/i.test(value))).toBe(false);
+    }
+    expect(emptyBoardCells(lcm)[0]).toEqual(["", "18", "24"]);
+    expect(emptyBoardCells(hcf)[0]).toEqual(["", "48", "60"]);
+    expect(emptyBoardCells(prime)[0]).toEqual(["", "84"]);
+  });
+
+  it("factor tree retains the root and leaves factors empty; captured values are only the numbers in the tree", () => {
+    const grid = gridFromObject(objectFromExample('[[tool:mathBuilder kind="factorTree" number="84"]]'))!;
+    expect(hasRowN(grid)).toBe(false);
+    expect(defaultRetainedCells(grid)).toEqual(["0:0"]);
+    expect(capturedValues(grid).every((value) => /^\d+$/.test(value))).toBe(true);
+    expect(emptyBoardCells(grid)[0][0]).toBe("84");
+    expect(emptyBoardCells(grid).flat().slice(1).every((value) => value === "")).toBe(true);
+  });
+
+  it("bar and pie charts capture the values, retain none, and start empty for students to rebuild", () => {
+    const bar = gridFromObject(objectFromExample('[[tool:mathBuilder kind="barChart" labels="Mon|Tue|Wed" values="5|8|3" axisMax="10" axisLabel="Books"]]'))!;
+    const pie = gridFromObject(objectFromExample('[[tool:mathBuilder kind="pieChart" labels="Books|Games|Sports" angles="180|120|60"]]'))!;
+    for (const grid of [bar, pie]) {
+      expect(isMathBuilderActivity(grid)).toBe(true);
+      expect(defaultRetainedCells(grid)).toEqual([]);
+      expect(hasRowN(grid)).toBe(false);
+      expect(capturedValues(grid).some((value) => /^(?:Mon|Tue|Wed|Books|Games|Sports)$/.test(value))).toBe(false);
+      expect(emptyBoardCells(grid).flat().every((value) => value === "")).toBe(true);
+    }
+    expect(capturedValues(bar)).toEqual(["5", "8", "3"]);
+    expect(capturedValues(pie)).toEqual(["180", "120", "60"]);
+  });
+
+  it("still leaves number-base addition fully empty and does not label its lines Row N", () => {
+    const grid = gridFromObject(objectFromExample('[[tool:mathBuilder kind="baseAddition" first="1011" second="110" base="2"]]'))!;
+    expect(defaultRetainedCells(grid)).toEqual([]);
+    expect(hasRowN(grid)).toBe(false);
+    expect(detectTableOrientation(grid)).toBe("row");
+    expect(generateTableLines(grid, "row").map((line) => line.label)).toEqual([
+      "Carry", "First number", "Second number", "Result",
+    ]);
   });
 });
