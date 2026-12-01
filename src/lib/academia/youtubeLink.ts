@@ -46,7 +46,7 @@ export function youtubeEmbedUrl(input: string | null | undefined): string | null
 export function youtubePlayerSrc(embedUrl: string): string {
   const m = embedUrl.match(EMBED);
   if (!m) return "";
-  return `https://www.youtube.com/embed/${m[1]}?${new URLSearchParams({ autoplay: "0", playsinline: "1", rel: "0", modestbranding: "1" })}`;
+  return `https://www.youtube.com/embed/${m[1]}?${new URLSearchParams({ autoplay: "0", playsinline: "1", rel: "0", modestbranding: "1", enablejsapi: "1" })}`;
 }
 
 // ── Practice link: YouTube, Vimeo, or a direct video file ──────────────────
