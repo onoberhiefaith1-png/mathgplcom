@@ -832,7 +832,7 @@ export default function AcademiaApp() {
           <>
             {view.fromPq && (
               <div className="mb-3 flex justify-end">
-                <ChangeClassSubject onClick={() => changeClassSubject(view.fromPq.school)} />
+                <ChangeClassSubject onClick={() => view.fromPq && changeClassSubject(view.fromPq.school)} />
               </div>
             )}
             <OfflineMcq

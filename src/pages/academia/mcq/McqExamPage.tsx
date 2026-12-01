@@ -26,9 +26,10 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
   const paperQ = useQuery({ queryKey: ["mcq-paper", paperId], queryFn: () => getPaper(paperId), enabled: !offline && !!paperId });
   const [answers, setAnswers] = useState<McqAnswers>({});
   const [idx, setIdx] = useState(() => {
+    const startPaper = offline?.paper;
     const n = offline?.startN;
-    if (n == null) return 0;
-    const i = (offline.paper.questions ?? []).findIndex((q) => q.n === n);
+    if (!startPaper || n == null) return 0;
+    const i = (startPaper.questions ?? []).findIndex((q) => q.n === n);
     return i >= 0 ? i : 0;
   });
   const [mode, setMode] = useState<Mode>({ k: "exam" });
