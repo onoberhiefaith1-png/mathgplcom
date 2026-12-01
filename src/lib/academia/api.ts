@@ -147,6 +147,8 @@ export type AcademiaActivity = {
   subsection_id?: string | null;
   practice_video?: import("@/lib/courses/questionVideo").QuestionVideoConfig | null;
   play_video?: import("@/lib/courses/questionVideo").QuestionVideoConfig | null;
+  /** NB-9: Practice-only YouTube embed address (migration 20261201090000). */
+  practice_youtube_url?: string | null;
 };
 
 export async function academiaForOrg(orgId: string): Promise<AcademiaRow | null> {
@@ -589,6 +591,21 @@ export async function saveActivityVideo(
   const field = mode === "practice" ? "practice_video" : "play_video";
   const { error } = await db.from("academia_activities").update({ [field]: config }).eq("id", activityId);
   if (error) throw error;
+}
+
+/** NB-9: save (or clear) the Practice YouTube link. Stores the embed address. */
+export async function saveActivityYoutube(activityId: string, url: string | null) {
+  const { youtubeEmbedUrl } = await import("@/lib/academia/youtubeLink");
+  const embed = url == null || !url.trim() ? null : youtubeEmbedUrl(url);
+  if (url && url.trim() && !embed) throw new Error("That is not a YouTube video link.");
+  const { error } = await db.from("academia_activities").update({ practice_youtube_url: embed }).eq("id", activityId);
+  if (error) {
+    if (/practice_youtube_url/.test(error.message ?? "")) {
+      throw new Error("YouTube links need the latest database update (migration 20261201090000). Ask the school admin to apply it.");
+    }
+    throw error;
+  }
+  return embed;
 }
 
 export async function activityVideoLines(subsectionId: string | null | undefined) {

@@ -4,13 +4,14 @@ import { toast } from "sonner";
 // Session Multiple-Choice activity: the one or two questions a teacher copied
 // from a paper into this Session. Students answer, are marked automatically,
 // see their score, and can go again. Teachers can preview the same way.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@/lib/router-compat";
-import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, PenLine, RotateCcw, Trophy } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, RotateCcw, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import McqText from "@/components/academia/mcq/McqText";
-import McqSolutionBoard from "@/components/academia/mcq/McqSolutionBoard";
+import McqSolutionMenu, { useMcqLinks } from "@/components/academia/mcq/McqSolutionMenu";
+import { saveMcqReturn, takeMcqReturn } from "@/lib/academia/mcq/returnState";
 import { getPaper, listSessionItems } from "@/lib/academia/mcq/api";
 import { markPaper, statusOf, NO_CONFIRMED_ANSWER, type McqAnswers, type McqQuestion } from "@/lib/academia/mcq/core";
 import { loadActivity, recordActivityResult } from "@/lib/academia/api";
@@ -50,7 +51,18 @@ export default function SessionMcqPage() {
   const [answers, setAnswers] = useState<McqAnswers>({});
   const [idx, setIdx] = useState(0);
   const [done, setDone] = useState(false);
-  const [solving, setSolving] = useState(false);
+  const [, setSolving] = useState(false);
+  // NB-9: links from "Add to MCQ" — Solution offers that activity's Practice / Play.
+  const mcqLinks = useMcqLinks(activityQ.data?.ref_id ?? null);
+  const returnPath = `/academia/mcq/${activityId ?? ""}`;
+  // Coming back from a linked Practice / Play restores the question and answers.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !activityId) return;
+    restored.current = true;
+    const back = takeMcqReturn(returnPath);
+    if (back) { setIdx(back.idx); setAnswers(back.answers); }
+  }, [activityId, returnPath]);
 
   const qs: McqQuestion[] = useMemo(
     () => (itemsQ.data ?? []).map((it) => ({
@@ -126,14 +138,16 @@ export default function SessionMcqPage() {
           <span className="font-semibold text-primary">Question {displayNumber(idx)}{qs.length > 1 ? ` of ${qs.length}` : ""}</span>
         </div>
         <div className="text-lg font-medium leading-relaxed"><McqText text={q.text} k={`q${q.n}`} /></div>
-          {(qs.length > 1 && q.solution) && (
-            <div className="mt-4">
-              <button type="button" onClick={() => setSolving((s) => !s)} className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold hover:border-primary">
-                <PenLine className="h-3.5 w-3.5" /> {solving ? "Hide solution" : "Solution"}
-              </button>
-              {solving && <div className="mt-3"><McqSolutionBoard solution={q.solution} keyId={`${q.n}`} /></div>}
-            </div>
-          )}
+          {/* NB-9: shown for one question or many, whenever a Floating
+              solution or an Add-to-MCQ activity link exists. */}
+          <McqSolutionMenu
+            question={q}
+            link={mcqLinks.linkFor(q.n)}
+            activity={mcqLinks.activityFor(mcqLinks.linkFor(q.n))}
+            returnPath={returnPath}
+            onLeave={() => saveMcqReturn(returnPath, { idx: Math.min(idx, qs.length - 1), answers })}
+            navigate={(href) => navigate(href)}
+          />
         <div className="mt-5 space-y-2.5">
           {q.options.map((o) => {
             const picked = answers[q.n] === o.label;

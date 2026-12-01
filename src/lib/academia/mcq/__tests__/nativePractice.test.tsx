@@ -10,7 +10,8 @@ vi.mock("@/lib/router-compat", () => ({ useParams: () => ({ activityId: "mcq" })
   Link: ({ to, children, ...props }: any) => <a href={to} {...props}>{children}</a> }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 vi.mock("lucide-react", () => ({ ArrowLeft: () => null, ChevronLeft: () => null, ChevronRight: () => null,
-  Loader2: () => null, PenLine: () => null, RotateCcw: () => null, Trophy: () => null }));
+  Loader2: () => null, PenLine: () => null, RotateCcw: () => null, Trophy: () => null,
+  Gamepad2: () => null, Maximize2: () => null, Sigma: () => null }));
 vi.mock("@/components/ui/button", () => ({ Button: ({ asChild, children, ...props }: any) => asChild ? children : <button {...props}>{children}</button> }));
 vi.mock("@/components/academia/mcq/McqText", () => ({ default: ({ text }: any) => <span>{text}</span> }));
 vi.mock("@/components/academia/mcq/McqSolutionBoard", () => ({ default: () => <div>Floating solution</div> }));
@@ -40,7 +41,8 @@ it("marks a correct choice, reviews it immediately, and can retry with Practice 
   expect(host.textContent).toContain("Question 6");
   expect(host.textContent).not.toContain("Question 17");
   expect(host.textContent).not.toContain("6/10");
-  expect(host.textContent).not.toContain("Solution");
+  // NB-9: a single-question activity now shows its linked Floating solution.
+  expect(host.textContent).toContain("Solution");
   await click("B7"); expect(state.record).not.toHaveBeenCalled();
   await click("Finish & mark");
   expect(host.textContent).toContain("Marked!"); expect(host.textContent).toContain("100%");

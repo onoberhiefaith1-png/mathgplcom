@@ -2,7 +2,7 @@
  * Loads the signed-in teacher's own games and saves the question's game link.
  * Hidden for students and for questions that are not Floating Numbers.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -14,15 +14,23 @@ import {
   questionAcceptsGameLink,
   selectableQuestionGames,
 } from "@/lib/academia/questionGameRules";
+import type { McqLinkSide } from "@/lib/academia/mcq/links";
+
+const AddToMcqDialog = lazy(() => import("@/components/academia/AddToMcqDialog"));
 
 export default function AddQuestionGameButton({
   activityId,
   variant = "toolbar",
+  addToMcq = true,
 }: {
   activityId: string;
   /** menu sits on the question card. toolbar stays on the Smartboard. */
   variant?: "toolbar" | "menu";
+  /** NB-9: offer Add to MCQ beside Add Game (any kind the teacher may edit). */
+  addToMcq?: boolean;
 }) {
+  const [mcqOpen, setMcqOpen] = useState(false);
+  const [mcqBase, setMcqBase] = useState<{ kind: string; assessmentId: string | null } | null>(null);
   const queryClient = useQueryClient();
   const [eligible, setEligible] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
@@ -43,6 +51,7 @@ export default function AddQuestionGameButton({
         setEligible(questionAcceptsGameLink(access.activity));
         setCanEdit(access.canEdit);
         setCurrentGameId(access.activity.gameId);
+        setMcqBase({ kind: access.activity.kind, assessmentId: access.activity.assessmentId });
       })
       .catch(() => {
         if (alive) setEligible(false);
@@ -108,8 +117,15 @@ export default function AddQuestionGameButton({
       });
   }, []);
 
+  const mcqSides: McqLinkSide[] = !mcqBase ? []
+    : mcqBase.kind === "adventure" ? ["play"]
+    : mcqBase.kind === "mcq" ? ["practice"]
+    : ([...(mcqBase.assessmentId ? ["practice"] : []), ...(currentGameId ? ["play"] : [])] as McqLinkSide[]);
+  const mcqAvailable = addToMcq && mcqSides.length > 0;
   return (
+    <>
     <AddQuestionGameControl
+      onAddToMcq={mcqAvailable ? () => setMcqOpen(true) : undefined}
       eligible={eligible}
       canEdit={canEdit}
       variant={variant}
@@ -137,5 +153,11 @@ export default function AddQuestionGameButton({
         );
       }}
     />
+    {mcqOpen ? (
+      <Suspense fallback={null}>
+        <AddToMcqDialog activityId={activityId} sides={mcqSides} onClose={() => setMcqOpen(false)} />
+      </Suspense>
+    ) : null}
+    </>
   );
 }

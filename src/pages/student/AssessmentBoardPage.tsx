@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "@/lib/router-compat";
-import { Loader2, Minimize2, MonitorPlay } from "lucide-react";
+import { Loader2, Minimize2, MonitorPlay, Youtube } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { youtubeDock } from "@/lib/academia/youtubeDock";
+import { practiceYoutubeFor } from "@/lib/academia/youtubeLink";
+import { isMcqReturn } from "@/lib/academia/mcq/returnState";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -295,6 +299,36 @@ const AssessmentBoardPage = () => {
     } finally { setStepping(false); }
   };
 
+  // NB-9: a YouTube link on this Practice activity (Practice only, never Play).
+  const [youtube, setYoutube] = useState<string | null>(null);
+  const [ytSplit, setYtSplit] = useState(false);
+  const ytSlot = useRef<HTMLDivElement | null>(null);
+  const dock = useSyncExternalStore(youtubeDock.subscribe, youtubeDock.get, youtubeDock.get);
+  useEffect(() => {
+    if (!academiaActivity) { setYoutube(null); return; }
+    let cancelled = false;
+    void loadActivity(academiaActivity)
+      .then((activity) => { if (!cancelled) setYoutube(practiceYoutubeFor(activity, "practice")); })
+      .catch(() => { if (!cancelled) setYoutube(null); });
+    return () => { cancelled = true; };
+  }, [academiaActivity]);
+  // While this page is open, the mini player can come back into the split.
+  useEffect(() => {
+    if (!youtube) return;
+    youtubeDock.setReopen(() => setYtSplit(true));
+    return () => { youtubeDock.setReopen(null); };
+  }, [youtube]);
+  // Split open → the shared player covers the slot; split closed → mini.
+  useEffect(() => {
+    const slot = ytSlot.current;
+    if (!ytSplit || !youtube || !slot) return;
+    youtubeDock.open(youtube, assessment?.title ?? "Practice video");
+    youtubeDock.attach(slot, () => setYtSplit(true));
+    return () => { youtubeDock.detach(slot); };
+  }, [ytSplit, youtube, assessment?.title]);
+  // The mini player's Close also closes an open split.
+  useEffect(() => { if (ytSplit && !dock.src && !youtubeDock.get().src) setYtSplit(false); }, [dock.src, ytSplit]);
+
   useEffect(() => {
     if (!questionId) { setVideo(null); return; }
     let cancelled = false;
@@ -455,6 +489,20 @@ const AssessmentBoardPage = () => {
   const mobile = bpAssess === "phone" || bpAssess === "tablet";
   const headerVisible = bpAssess !== "phone" && !(mobile && immersive);
   const addGame = academiaActivity ? <AddQuestionGameButton activityId={academiaActivity} /> : null;
+  const youtubeButton = youtube ? (
+    <button
+      type="button"
+      onClick={() => setYtSplit((v) => !v)}
+      aria-pressed={ytSplit}
+      aria-label={ytSplit ? "Close video split" : "Open video beside the Smartboard"}
+      title={ytSplit ? "Close split (the video keeps playing small)" : "Video beside the Smartboard"}
+      data-testid="practice-youtube"
+      className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium ${ytSplit ? "border-primary bg-primary/10 text-primary" : "border-border bg-background hover:border-primary/60"}`}
+    >
+      <Youtube className="h-3.5 w-3.5" aria-hidden /> Video
+    </button>
+  ) : null;
+  const backToQuestion = isMcqReturn(safeReturn);
   const questionIndex = (assessment?.questions ?? []).findIndex((q) => q.id === questionId);
   const questionTotal = (assessment?.questions ?? []).length;
   const activeQuestion = (assessment?.questions ?? []).find((q) => q.id === questionId);
@@ -476,7 +524,7 @@ const AssessmentBoardPage = () => {
             onClick={() => navigate((backHref ?? `/student/class/${classId ?? ""}`), { replace: !!backHref })}
             className="rounded-md px-2 py-1 font-medium hover:bg-muted"
           >
-            {backHref ? "Back" : "Back to class"}
+            {backToQuestion ? "Back to the question" : backHref ? "Back" : "Back to class"}
           </button>
           <span className="truncate font-semibold">{assessment?.title ?? "Assignment"}</span>
         </div>
@@ -522,7 +570,7 @@ const AssessmentBoardPage = () => {
           onImmersive={() => setImmersive(true)}
           backTo={(backHref ?? `/student/class/${classId ?? ""}`)}
           backReplace={!!backHref}
-          backLabel={backHref ? "Back" : "Back to class"}
+          backLabel={backToQuestion ? "Back to the question" : backHref ? "Back" : "Back to class"}
           title={assessment?.title ?? "Assignment"}
           subtitle={readOnly ? "Viewing only" : null}
           questionIndex={questionIndex >= 0 ? questionIndex + 1 : null}
@@ -531,6 +579,7 @@ const AssessmentBoardPage = () => {
           actions={
             <>
               {addGame}
+              {youtubeButton}
               {videoReady(video) ? (
                 <BoardViewSwitcher value={videoView} onChange={setVideoView} />
               ) : null}
@@ -539,8 +588,8 @@ const AssessmentBoardPage = () => {
         />
         )}
         <div className="relative min-h-0 flex-1">
-          {!headerVisible && addGame ? (
-            <div className="absolute right-2 top-2 z-[80]">{addGame}</div>
+          {!headerVisible && (addGame || youtubeButton) ? (
+            <div className="absolute right-2 top-2 z-[80] flex gap-1">{addGame}{youtubeButton}</div>
           ) : null}
           {bpAssess !== "phone" && mobile && immersive && (
             <button
@@ -557,17 +606,27 @@ const AssessmentBoardPage = () => {
           {mobile && academiaPractice && assessmentId && classId && !readOnly && (
             <AskAssessmentQuestion assessmentId={assessmentId} classId={classId} boardQuestionId={questionId} />
           )}
-          {videoReady(video) && video ? (
-            <ThreeViewFrame
-              config={video}
-              lines={videoLines}
-              lineContext={lineCtx}
-              view={videoView}
-              board={board}
-            />
-          ) : (
-            board
-          )}
+          {/* NB-9: the work area can split: Smartboard + the shared YouTube
+              player's slot. The board's wrapper never changes, so opening or
+              closing the split does not reload the Smartboard. */}
+          <div className="absolute inset-0 flex flex-col md:flex-row">
+            <div className="relative min-h-0 min-w-0 flex-1">
+              {videoReady(video) && video ? (
+                <ThreeViewFrame
+                  config={video}
+                  lines={videoLines}
+                  lineContext={lineCtx}
+                  view={videoView}
+                  board={board}
+                />
+              ) : (
+                board
+              )}
+            </div>
+            {ytSplit && youtube ? (
+              <div ref={ytSlot} data-testid="practice-youtube-slot" aria-label="Video" className="relative h-[40%] shrink-0 border-t border-border bg-black md:h-auto md:w-[42%] md:border-l md:border-t-0" />
+            ) : null}
+          </div>
         </div>
       </div>
 

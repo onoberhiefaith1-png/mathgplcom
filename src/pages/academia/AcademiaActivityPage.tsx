@@ -81,8 +81,12 @@ const AcademiaActivityPage = () => {
             This question was assigned the old way. Ask the teacher to assign it to this Session again.
           </p>
         ) : isAdventure ? (
-          <div className="mx-auto max-w-md text-center">
-            <h1 className="mb-4 text-2xl font-semibold">{a.title}</h1>
+          <div className="relative mx-auto max-w-md text-center">
+            {/* NB-9: Add game → Add to MCQ also works for an Adventure. */}
+            <div className="absolute right-0 top-0 z-10">
+              <AddQuestionGameButton activityId={a.id} variant="menu" />
+            </div>
+            <h1 className="mb-4 px-10 text-2xl font-semibold">{a.title}</h1>
             <button type="button" disabled={!!busy} onClick={() => void openAdventure()}
               className="flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-card p-10 transition hover:-translate-y-0.5 hover:border-primary/60 disabled:opacity-60">
               {busy ? <Loader2 className="h-10 w-10 animate-spin text-primary" /> : <Gamepad2 className="h-10 w-10 text-primary" />}
@@ -100,6 +104,7 @@ const AcademiaActivityPage = () => {
                 design={(a as typeof a & { question_design?: QuestionDesign | null }).question_design}
                 imagePath={(a as typeof a & { thumbnail_path?: string | null }).thumbnail_path}
               />
+              {/* Add Game (Floating Numbers questions) and, NB-9, Add to MCQ. */}
               {a.kind === "question" ? (
                 <div className="absolute right-3 top-3 z-10">
                   <AddQuestionGameButton activityId={a.id} variant="menu" />

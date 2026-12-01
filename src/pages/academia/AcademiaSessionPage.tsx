@@ -37,6 +37,9 @@ import MediaImg from "@/components/academia/MediaImg";
 import ThumbnailPicker from "@/components/academia/ThumbnailPicker";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import AddToMcqDialog from "@/components/academia/AddToMcqDialog";
+import { activitySides } from "@/lib/academia/mcq/links";
+import { youtubeEmbedUrl } from "@/lib/academia/youtubeLink";
 import GuestLinkDialog from "@/components/guests/GuestLinkDialog";
 import ArenaSharesDialog from "@/components/arena/ArenaSharesDialog";
 import QuestionVideoEditor from "@/components/coursebuilder/QuestionVideoEditor";
@@ -91,6 +94,7 @@ import {
   syncAttempts,
   reorderActivities,
   saveActivityVideo,
+  saveActivityYoutube,
   savePosition,
   uploadAcademiaMedia,
   updateActivity,
@@ -674,6 +678,9 @@ const ActivityCarousel = ({
   const saveTimer = useRef<number | undefined>(undefined);
   const [videoFor, setVideoFor] = useState<{ activity: AcademiaActivity; mode: "practice" | "play" } | null>(null);
   const [videoLines, setVideoLines] = useState<VideoLine[]>([]);
+  // NB-9: Practice YouTube link + Add to MCQ.
+  const [linkFor, setLinkFor] = useState<AcademiaActivity | null>(null);
+  const [mcqFor, setMcqFor] = useState<AcademiaActivity | null>(null);
   const resolveAcademiaMedia = useCallback((path: string | null) => mediaUrl(path), []);
   const openVideo = async (activity: AcademiaActivity, mode: "practice" | "play") => {
     setVideoLines(await activityVideoLines(activity.subsection_id));
@@ -811,7 +818,16 @@ const ActivityCarousel = ({
                 <div className="grid grid-cols-2 gap-1">
                   <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => void openVideo(a, "practice")} disabled={!a.subsection_id}>Add Practice video</Button>
                   <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => void openVideo(a, "play")} disabled={!a.game_id || !a.subsection_id}>Add Play video</Button>
+                  {/* NB-9: a YouTube link for Practice only (no timeline, no autoplay). */}
+                  <Button type="button" size="sm" variant="outline" className="col-span-2 h-8 text-xs" data-testid="add-practice-link" onClick={() => setLinkFor(a)} disabled={!a.assessment_id}>
+                    {a.practice_youtube_url ? "Practice link ✓ (edit)" : "Add Practice link"}
+                  </Button>
                 </div>
+              )}
+              {canManageActivity(a) && activitySides(a).length > 0 && (
+                <Button type="button" size="sm" variant="outline" className="h-8 text-xs" data-testid="card-add-to-mcq" onClick={() => setMcqFor(a)}>
+                  <ListChecks className="mr-1 h-3.5 w-3.5" /> Add to MCQ
+                </Button>
               )}
               {(canReorder || canManageActivity(a)) && (
                 <div className="flex items-center justify-between border-t border-border pt-2 text-muted-foreground">
@@ -836,6 +852,10 @@ const ActivityCarousel = ({
       <button type="button" onClick={() => scroll(1)} aria-label="Next activities" className="absolute -right-2 top-1/2 z-10 -translate-y-1/2 rounded-full border border-border bg-background/90 grid h-12 w-12 place-items-center md:h-auto md:w-auto md:p-2 shadow hover:border-primary/50">
         <ChevronRight className="h-5 w-5" />
       </button>
+      {linkFor && (
+        <PracticeLinkDialog activity={linkFor} onClose={() => setLinkFor(null)} onSaved={() => { setLinkFor(null); void onRefresh(); }} />
+      )}
+      {mcqFor && <AddToMcqDialog activityId={mcqFor.id} sides={activitySides(mcqFor)} onClose={() => setMcqFor(null)} />}
       {videoFor && academiaId && (
         <QuestionVideoEditor
           open
@@ -854,6 +874,41 @@ const ActivityCarousel = ({
         />
       )}
     </div>
+  );
+};
+
+/** NB-9: paste a YouTube link for this activity's Practice (never Play). */
+const PracticeLinkDialog = ({ activity, onClose, onSaved }: { activity: AcademiaActivity; onClose: () => void; onSaved: () => void }) => {
+  const [text, setText] = useState(activity.practice_youtube_url ?? "");
+  const [busy, setBusy] = useState(false);
+  const embed = youtubeEmbedUrl(text);
+  const save = async (value: string | null) => {
+    setBusy(true);
+    try {
+      await saveActivityYoutube(activity.id, value);
+      toast.success(value ? "Practice link saved. Students can open it beside the Smartboard." : "Practice link removed.");
+      onSaved();
+    } catch (e) {
+      toast.error((e as Error).message || "The link could not be saved.");
+    } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Practice link — {activity.title}</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">Paste a YouTube address. Students open it beside the Smartboard in Practice; it is not shown in Play and never plays by itself.</p>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" aria-label="YouTube link"
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
+        {text.trim() && !embed && <p className="text-xs text-destructive" role="alert">That is not a YouTube video link.</p>}
+        <div className="flex justify-between gap-2">
+          {activity.practice_youtube_url ? <Button type="button" variant="ghost" onClick={() => void save(null)} disabled={busy}>Remove link</Button> : <span />}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
+            <Button type="button" onClick={() => void save(text)} disabled={busy || !embed}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save link</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 };
 

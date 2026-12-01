@@ -1,13 +1,14 @@
 // One multiple-choice paper: exam → results → filtered review.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { goBack } from "@/lib/nav/navEngine";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, PenLine, RotateCcw, Trophy } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, RotateCcw, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import McqText from "@/components/academia/mcq/McqText";
-import McqSolutionBoard from "@/components/academia/mcq/McqSolutionBoard";
+import McqSolutionMenu, { useMcqLinks } from "@/components/academia/mcq/McqSolutionMenu";
+import { saveMcqReturn, takeMcqReturn } from "@/lib/academia/mcq/returnState";
 import { getPaper, saveAttempt, type McqPaper } from "@/lib/academia/mcq/api";
 import { markPaper, statusOf, NO_CONFIRMED_ANSWER, type McqAnswers, type McqStatus, type McqQuestion } from "@/lib/academia/mcq/core";
 
@@ -26,8 +27,18 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
   const [idx, setIdx] = useState(0);
   const [mode, setMode] = useState<Mode>({ k: "exam" });
   const [submitting, setSubmitting] = useState(false);
-  const [solving, setSolving] = useState(false);
+  const [, setSolving] = useState(false);
   const paper = offline?.paper ?? paperQ.data;
+  // NB-9: Add-to-MCQ links (online only; the downloaded app has no links).
+  const mcqLinks = useMcqLinks(offline ? null : paperId);
+  const returnPath = `/mcq/${paperId}`;
+  const restored = useRef(false);
+  useEffect(() => {
+    if (offline || restored.current || !paperId) return;
+    restored.current = true;
+    const back = takeMcqReturn(returnPath);
+    if (back) { setIdx(back.idx); setAnswers(back.answers); }
+  }, [offline, paperId, returnPath]);
   const qs: McqQuestion[] = paper?.questions ?? [];
   const result = useMemo(() => markPaper(qs, answers), [qs, answers]);
 
@@ -102,13 +113,15 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
             {reviewing && <span className="text-muted-foreground">{idx + 1} of {list.length} {mode.group}</span>}
           </div>
           <div className="text-lg font-medium leading-relaxed"><McqText text={q.text} k={`q${q.n}`} /></div>
-          {(!reviewing && q.solution) && (
-            <div className="mt-4">
-              <button type="button" onClick={() => setSolving((s) => !s)} className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold hover:border-primary">
-                <PenLine className="h-3.5 w-3.5" /> {solving ? "Hide solution" : "Solution"}
-              </button>
-              {solving && <div className="mt-3"><McqSolutionBoard solution={q.solution} keyId={`${q.n}`} /></div>}
-            </div>
+          {!reviewing && (
+            <McqSolutionMenu
+              question={q}
+              link={mcqLinks.linkFor(q.n)}
+              activity={mcqLinks.activityFor(mcqLinks.linkFor(q.n))}
+              returnPath={returnPath}
+              onLeave={() => saveMcqReturn(returnPath, { idx, answers })}
+              navigate={(href) => void router.navigate({ href })}
+            />
           )}
           <div className="mt-5 space-y-2.5">
             {q.options.map((o) => {

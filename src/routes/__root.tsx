@@ -35,6 +35,7 @@ import ChatGptLiveLink from "@/components/chatgpt/ChatGptLiveLink";
 
 import { NavHistoryProvider } from "@/lib/nav/NavHistory";
 import GlobalBackButton from "@/components/common/GlobalBackButton";
+import YouTubeDock from "@/components/academia/YouTubeDock";
 import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { LanguageProvider } from "@/lib/i18n/LanguageProvider";
 import { AppearanceProvider } from "@/lib/theme/AppearanceProvider";
@@ -256,6 +257,8 @@ function RootComponent() {
                   </AuraDock>
                   <AppThemeFallback />
                   <GlobalBackButton />
+                  {/* NB-9: one shared YouTube player (Practice split / mini). */}
+                  <YouTubeDock />
                   <QuickActionBar />
                   <MathGPLTutor />
                   <ChatGptLiveLink />

@@ -91,6 +91,7 @@ import { gameWritingColour } from "@/lib/imagine/domTextStyle";
 import { GameCompletionScene } from "@/components/imagine/GameCompletionScene";
 import { useAccount } from "@/lib/accounts/useAccount";
 import { sessionPlayFinal } from "@/lib/academia/playSequence";
+import { safeReturnPath } from "@/lib/academia/mcq/returnState";
 
 
 // Question diagram → question surface; solution diagrams → note on their line.
@@ -906,6 +907,9 @@ const ImaginePlayPage = ({ guest = null, offline = null }: {
     if (offline) { offline.onExit(); return; }
     // From Academia, leaving goes back to the question card and replaces the
     // Game in history, so that card's Back reaches the Session (no loop).
+    // NB-9: opened from an MCQ question's Solution menu → Back to that question.
+    const returnTo = safeReturnPath(searchParams.get("return"));
+    if (returnTo) { navigate(returnTo, { replace: true }); return; }
     if (academiaActivity) { navigate(playSequence.sessionId ? `/academia/session/${playSequence.sessionId}` : `/academia/activity/${academiaActivity}`, { replace: true }); return; }
     if (typeof window !== "undefined" && window.history.length > 1) {
       navigate(-1);
