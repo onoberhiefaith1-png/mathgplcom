@@ -98,7 +98,7 @@ import { MathStructure, MathSlot } from "./extensions/MathStructure";
 import { MathVisual } from "./extensions/MathVisual";
 import { AtCommand, type AtCommandState } from "./extensions/AtCommand";
 import { MathKeyShortcuts } from "./extensions/MathKeyShortcuts";
-import { AtCommandMenu } from "./AtCommandMenu";
+import { AtCommandMenu, MATH_BUILDER_CATEGORIES } from "./AtCommandMenu";
 const AssetLibraryDialog = lazy(() => import("./AssetLibraryDialog").then((m) => ({ default: m.AssetLibraryDialog })));
 import { LayoutGrid, Grid3X3, FunctionSquare } from "lucide-react";
 import { StepAnimationNode, type AnimationFrame } from "./extensions/StepAnimation";
@@ -168,7 +168,7 @@ import {
   Undo2, Redo2, Sigma, Minus, Plus,
   Download, Sparkles, Plus as PlusIcon,
   FileText, Smartphone, Presentation, X,
-  ChevronUp, ChevronDown, ChevronsUp, ChevronsDown, Shapes, Table as TableIcon, LineChart, Calculator,
+  ChevronUp, ChevronDown, ChevronsUp, ChevronsDown, Shapes, Blocks, Table as TableIcon, LineChart, Calculator,
   ArrowLeftRight,
 
 } from "lucide-react";
@@ -176,6 +176,7 @@ import { cn } from "@/lib/utils";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
   DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
+  DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuPortal,
 } from "@/components/ui/dropdown-menu";
 import { supabase } from "@/integrations/supabase/client";
 import { RestructureLessonButton } from "./RestructureLesson";
@@ -2062,6 +2063,7 @@ function DocumentEditorInner({
 
 
 
+  const insertedMathBuilderRef = useRef(false);
   const [atState, setAtState] = useState<AtCommandState>({ active: false, query: "", from: 0, to: 0, coords: null });
 
   const [assetLibOpen, setAssetLibOpen] = useState(false);
@@ -4700,6 +4702,42 @@ function DocumentEditorInner({
         >
           <Grid3X3 className="h-4 w-4" /> Smart Table
         </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              disabled={!editor?.isEditable}
+              title="Open Math Builders"
+              className="p-1.5 rounded inline-flex items-center gap-1 text-xs hover:bg-foreground/10 disabled:opacity-50"
+            >
+              <Blocks className="h-4 w-4" /> Math Builders
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" onCloseAutoFocus={(event) => {
+            if (!insertedMathBuilderRef.current) return;
+            insertedMathBuilderRef.current = false;
+            event.preventDefault();
+          }}>
+            {MATH_BUILDER_CATEGORIES.map(({ id, label, render }) => render.kind === "variants" && (
+              <DropdownMenuSub key={id}>
+                <DropdownMenuSubTrigger>{label}</DropdownMenuSubTrigger>
+                <DropdownMenuPortal>
+                  <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
+                    {render.children.map((builder) => (
+                      <DropdownMenuItem key={builder.id} onSelect={() => {
+                        if (!editor?.isEditable) return;
+                        insertedMathBuilderRef.current = true;
+                        insertAsset(editor, builder);
+                      }}>
+                        {builder.label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuPortal>
+              </DropdownMenuSub>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <button
           type="button"
           onClick={() => setTablesOpen(true)}

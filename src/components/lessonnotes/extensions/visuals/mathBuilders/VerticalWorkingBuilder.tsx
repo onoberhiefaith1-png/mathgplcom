@@ -9,7 +9,7 @@ interface Props {
   board?: boolean;
 }
 
-const COLUMN = "inline-flex w-12 shrink-0 justify-center";
+const COLUMN = "inline-flex w-14 shrink-0 justify-center";
 const BASES = Array.from({ length: 35 }, (_, i) => i + 2);
 const DECIMAL_HEADINGS = ["Units", "Tens", "Hundreds"];
 
@@ -78,7 +78,7 @@ export function VerticalWorkingBuilder({ attrs, onChange, selected, board }: Pro
     <span className="block max-w-full overflow-x-auto text-foreground">
       <span className="inline-block font-mono tabular-nums">
         {standardColumns && (
-          <span className="flex items-center border-b border-current/40 pb-1 text-[10px]" aria-label={"Base " + radix + " place values"}>
+          <span className="flex items-center border-b border-current/40 pb-1 font-sans text-xs font-semibold" aria-label={"Base " + radix + " place values"}>
             <span className="w-7 shrink-0" />
             {placeValues.map((value, c) => {
               const exponent = width - 1 - c;

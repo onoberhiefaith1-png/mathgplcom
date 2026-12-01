@@ -197,7 +197,10 @@ export function StructureStage({
     <div
       ref={hostRef}
       data-sb-structure={structureId}
-      className={structureId.startsWith("builder") ? "not-prose block w-full max-w-2xl" : "not-prose inline-block"}
+      className={[
+        structureId.startsWith("builder") ? "not-prose block w-full max-w-2xl" : "not-prose inline-block",
+        typeof attrs.mathBuilder === "string" ? "math-builder-paper" : "",
+      ].filter(Boolean).join(" ")}
       style={editable ? undefined : { pointerEvents: "none", opacity: 0.98 }}
     >
       <Asset attrs={attrs} onChange={handleChange} board selected={false} />

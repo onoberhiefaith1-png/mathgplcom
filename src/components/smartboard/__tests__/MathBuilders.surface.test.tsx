@@ -116,6 +116,7 @@ it("draws the selected base's headings and static numeral subscripts on the boar
     await act(async () => root.render(<StructureStage
       structureId="buildervertical" structureAttrs={{ mathBuilder: "verticalAddition", ...solution }} cells={cells} editable
     />));
+    expect(host.querySelector(".math-builder-paper [data-place-value]")).not.toBeNull();
     expect(headings()).toEqual(["16", "8", "4", "2", "1"]);
     const target = host.querySelector('button[data-sb-cell="3:4"]');
     expect(target?.textContent).toBe("");
