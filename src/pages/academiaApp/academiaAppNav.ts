@@ -12,7 +12,11 @@ export const ACADEMIA_APP_NAV = [
 
 export type AcademiaAppTab = (typeof ACADEMIA_APP_NAV)[number]["k"];
 
-const PAST_QUESTION_VIEWS = new Set(["past-questions", "past-questions-subject"]);
+const PAST_QUESTION_VIEWS = new Set([
+  "past-questions",
+  "past-questions-subjects",
+  "past-questions-papers",
+]);
 
 /** Top header label: "Academia" until the Learn Past Questions flow is open. */
 export function academiaAppHeaderTitle(viewKind: string, inPastQuestionsFlow = false): "Past Questions" | "Academia" {

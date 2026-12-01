@@ -9,9 +9,12 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ArrowLeft, Check, Download, X, Sun, Moon, Palette, Search, Wifi, WifiOff, Youtube, BarChart3, Home, BookOpen, History, School, Pencil } from "lucide-react";
 import { isImmersiveView } from "@/lib/academia/immersiveView";
 import { HomeScreen, HistoryScreen, EvaluationScreen, ReviewScreen } from "@/pages/academiaApp/AcademiaScreens";
-import { LearnPastQuestions, LearnPastQuestionPapers } from "@/pages/academiaApp/LearnPastQuestions";
+import { ChangeClassSubject, LearnPastQuestionClasses, LearnPastQuestionSubjects, LearnPastQuestionPapers } from "@/pages/academiaApp/LearnPastQuestions";
 import { ACADEMIA_APP_NAV, academiaAppHeaderTitle, isPastQuestionsViewKind } from "@/pages/academiaApp/academiaAppNav";
-import { rollupPastQuestionSubjects, rolledSubjectAsPack } from "@/lib/offline/pastQuestionSubjects";
+import {
+  findPastQuestionClass, findPastQuestionSubject, loadPastQuestionsResume, resolvePastQuestionsResume, savePastQuestionsResume,
+  type PastQuestionsResume, type PastQuestionsStep,
+} from "@/lib/offline/pastQuestions";
 import { ensureAttempt, recordMarks, removeAttempt, recoverAttempt, currentAttempt, classifyAttemptTier, type SessionAttempt, type SessionContext } from "@/lib/offline/evaluation";
 import {
   allAttempts, allSessionAttempts, saveSessionAttempt, getKv, setKv, deviceId, getAdded, getCatalogue, saveAttempt, saveCatalogue, setAdded,
@@ -55,9 +58,10 @@ const MM_PALETTES: { id: MmPalette; label: string; swatch: string }[] = [
 
 type View =
   | { k: "papers"; subject: PackSubject }
-  | { k: "paper"; subject: PackSubject; paper: OfflinePaper; fromRollup?: { school: PackSchool; subjectKey: string; subjectName: string } }
+  | { k: "paper"; subject: PackSubject; paper: OfflinePaper; fromPq?: { school: PackSchool; classId: string; subjectId: string }; startN?: number }
   | { k: "past-questions"; school: PackSchool }
-  | { k: "past-questions-subject"; school: PackSchool; subjectKey: string; subjectName: string }
+  | { k: "past-questions-subjects"; school: PackSchool; classId: string }
+  | { k: "past-questions-papers"; school: PackSchool; classId: string; subjectId: string }
   | { k: "home" }
   | { k: "results" }
   | { k: "history" }
@@ -77,7 +81,8 @@ export const appViewKey = (v: View): string => {
     case "papers": return `papers:${v.subject.id}`;
     case "paper": return `paper:${v.paper.id}`;
     case "past-questions": return `past-questions:${v.school.id}`;
-    case "past-questions-subject": return `past-questions-subject:${v.school.id}:${v.subjectKey}`;
+    case "past-questions-subjects": return `past-questions-subjects:${v.school.id}:${v.classId}`;
+    case "past-questions-papers": return `past-questions-papers:${v.school.id}:${v.classId}:${v.subjectId}`;
     case "review": return `review:${(v.attempt as { id?: string }).id ?? ""}`;
     case "school": return `school:${v.school.id}`;
     case "session": return `session:${v.session.id}`;
@@ -92,12 +97,24 @@ const appParentView = (v: View): View | null =>
     : v.k === "activity" ? { k: "session", school: v.school, session: v.session, trail: v.trail }
       : v.k === "session" ? { k: "school", school: v.school }
         : v.k === "review" ? { k: "history" }
-          : v.k === "paper" ? (v.fromRollup
-              ? { k: "past-questions-subject" as const, school: v.fromRollup.school, subjectKey: v.fromRollup.subjectKey, subjectName: v.fromRollup.subjectName }
+          : v.k === "paper" ? (v.fromPq
+              ? { k: "past-questions-papers" as const, school: v.fromPq.school, classId: v.fromPq.classId, subjectId: v.fromPq.subjectId }
               : { k: "papers" as const, subject: v.subject })
-            : v.k === "past-questions-subject" ? { k: "past-questions", school: v.school }
-              : v.k === "past-questions" ? { k: "school", school: v.school }
-                : { k: "home" };
+            : v.k === "past-questions-papers" ? { k: "past-questions-subjects", school: v.school, classId: v.classId }
+              : v.k === "past-questions-subjects" ? { k: "past-questions", school: v.school }
+                : v.k === "past-questions" ? { k: "school", school: v.school }
+                  : { k: "home" };
+
+function pastQuestionsView(school: PackSchool, step: PastQuestionsStep): View {
+  if (step.k === "classes") return { k: "past-questions", school };
+  if (step.k === "subjects") return { k: "past-questions-subjects", school, classId: step.classId };
+  if (step.k === "papers") return { k: "past-questions-papers", school, classId: step.classId, subjectId: step.subjectId };
+  const cls = findPastQuestionClass(school, step.classId);
+  const subject = cls ? findPastQuestionSubject(cls, step.subjectId) : null;
+  const paper = subject ? (subject.papers ?? []).find((p) => p.id === step.paperId) : null;
+  if (!subject || !paper) return { k: "past-questions-papers", school, classId: step.classId, subjectId: step.subjectId };
+  return { k: "paper", subject, paper, fromPq: { school, classId: step.classId, subjectId: step.subjectId }, startN: step.startN };
+}
 
 type InstallEvent = Event & { prompt: () => Promise<void> };
 
@@ -434,12 +451,17 @@ export default function AcademiaApp() {
     if (t === "learn") setView(currentSchool ? { k: "school", school: currentSchool } : { k: "schools" });
     else setView({ k: t as "home" });
   };
-  const inPastQuestions = isPastQuestionsViewKind(view.k) || (view.k === "paper" && !!view.fromRollup);
-  const headerTitle = academiaAppHeaderTitle(view.k, view.k === "paper" && !!view.fromRollup);
+  const inPastQuestions = isPastQuestionsViewKind(view.k) || (view.k === "paper" && !!view.fromPq);
+  const headerTitle = academiaAppHeaderTitle(view.k, view.k === "paper" && !!view.fromPq);
+  const rememberPq = (resume: PastQuestionsResume) => { void savePastQuestionsResume(resume); };
+  const changeClassSubject = (school: PackSchool) => setView({ k: "past-questions", school });
   const openPastQuestions = () => {
     if (!currentSchool) { setView({ k: "schools" }); return; }
-    if (inPastQuestions) setView({ k: "school", school: currentSchool });
-    else setView({ k: "past-questions", school: currentSchool });
+    if (inPastQuestions) { setView({ k: "school", school: currentSchool }); return; }
+    const school = currentSchool;
+    void loadPastQuestionsResume(school.id).then((resume) => {
+      setView(pastQuestionsView(school, resolvePastQuestionsResume(school, resume)));
+    });
   };
   const leavePastQuestions = () => {
     if (currentSchool) setView({ k: "school", school: currentSchool });
@@ -761,23 +783,41 @@ export default function AcademiaApp() {
         )}
 
         {view.k === "past-questions" && (
-          <LearnPastQuestions
-            subjects={rollupPastQuestionSubjects(view.school)}
-            onOpen={(subject) => setView({ k: "past-questions-subject", school: view.school, subjectKey: subject.key, subjectName: subject.name })}
+          <LearnPastQuestionClasses
+            classes={view.school.classes}
+            onOpen={(cls) => {
+              rememberPq({ schoolId: view.school.id, classId: cls.id });
+              setView({ k: "past-questions-subjects", school: view.school, classId: cls.id });
+            }}
           />
         )}
-        {view.k === "past-questions-subject" && (() => {
-          const rolled = rollupPastQuestionSubjects(view.school).find((s) => s.key === view.subjectKey);
+        {view.k === "past-questions-subjects" && (() => {
+          const cls = findPastQuestionClass(view.school, view.classId);
+          return (
+            <LearnPastQuestionSubjects
+              classTitle={cls?.name ?? "Class"}
+              subjects={cls?.subjects ?? []}
+              onChange={() => changeClassSubject(view.school)}
+              onOpen={(subject) => {
+                rememberPq({ schoolId: view.school.id, classId: view.classId, subjectId: subject.id });
+                setView({ k: "past-questions-papers", school: view.school, classId: view.classId, subjectId: subject.id });
+              }}
+            />
+          );
+        })()}
+        {view.k === "past-questions-papers" && (() => {
+          const cls = findPastQuestionClass(view.school, view.classId);
+          const subject = cls ? findPastQuestionSubject(cls, view.subjectId) : null;
           return (
             <LearnPastQuestionPapers
-              subjectName={rolled?.name ?? view.subjectName}
-              papers={rolled?.papers ?? []}
-              onOpen={(paper) => setView({
-                k: "paper",
-                subject: rolledSubjectAsPack(rolled ?? { key: view.subjectKey, name: view.subjectName, papers: [] }),
-                paper,
-                fromRollup: { school: view.school, subjectKey: view.subjectKey, subjectName: rolled?.name ?? view.subjectName },
-              })}
+              classTitle={cls?.name ?? "Class"}
+              subjectName={subject?.name ?? "Subject"}
+              papers={subject?.papers ?? []}
+              onChange={() => changeClassSubject(view.school)}
+              onOpen={(paper) => {
+                rememberPq({ schoolId: view.school.id, classId: view.classId, subjectId: view.subjectId, paperId: paper.id, questionN: paper.questions[0]?.n ?? null });
+                setView({ k: "paper", subject: subject ?? { id: view.subjectId, name: "Subject", topics: [], papers: [] }, paper, fromPq: { school: view.school, classId: view.classId, subjectId: view.subjectId }, startN: paper.questions[0]?.n });
+              }}
             />
           );
         })()}
@@ -788,9 +828,24 @@ export default function AcademiaApp() {
           </button>)}</div>
           {!view.subject.papers?.length && <p>No papers in this subject yet. Use Update when new papers are added.</p>}
         </section>}
-        {view.k === "paper" && <OfflineMcq key={view.paper.id} paper={view.paper} onBack={() => setView(view.fromRollup
-          ? { k: "past-questions-subject", school: view.fromRollup.school, subjectKey: view.fromRollup.subjectKey, subjectName: view.fromRollup.subjectName }
-          : { k: "papers", subject: view.subject })} />}
+        {view.k === "paper" && (
+          <>
+            {view.fromPq && (
+              <div className="mb-3 flex justify-end">
+                <ChangeClassSubject onClick={() => changeClassSubject(view.fromPq.school)} />
+              </div>
+            )}
+            <OfflineMcq
+              key={`${view.paper.id}:${view.startN ?? ""}`}
+              paper={view.paper}
+              startN={view.startN}
+              onQuestion={view.fromPq ? (n) => rememberPq({ schoolId: view.fromPq!.school.id, classId: view.fromPq!.classId, subjectId: view.fromPq!.subjectId, paperId: view.paper.id, questionN: n }) : undefined}
+              onBack={() => setView(view.fromPq
+                ? { k: "past-questions-papers", school: view.fromPq.school, classId: view.fromPq.classId, subjectId: view.fromPq.subjectId }
+                : { k: "papers", subject: view.subject })}
+            />
+          </>
+        )}
         {view.k === "school" && (
           <SchoolBrowser onQuestions={(subject) => setView({ k: "papers", subject })} key={view.school.id + (browseStart?.path.join() ?? "")} school={view.school} attempts={attempts} start={browseStart?.school === view.school.id ? browseStart.path : undefined}
             onOpen={(session, trail) => setView({ k: "session", school: view.school, session, trail })} />

@@ -17,13 +17,20 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
   paper: Pick<McqPaper, "id" | "title" | "questions">;
   onBack: () => void;
   save: (attempt: Parameters<typeof saveAttempt>[0]) => Promise<unknown>;
+  /** Resume at this question number (`n`) when a paper is reopened. */
+  startN?: number;
 } } = {}) {
   const params = useParams({ strict: false }) as { paperId?: string };
   const paperId = params.paperId ?? "";
   const router = useRouter();
   const paperQ = useQuery({ queryKey: ["mcq-paper", paperId], queryFn: () => getPaper(paperId), enabled: !offline && !!paperId });
   const [answers, setAnswers] = useState<McqAnswers>({});
-  const [idx, setIdx] = useState(0);
+  const [idx, setIdx] = useState(() => {
+    const n = offline?.startN;
+    if (n == null) return 0;
+    const i = (offline.paper.questions ?? []).findIndex((q) => q.n === n);
+    return i >= 0 ? i : 0;
+  });
   const [mode, setMode] = useState<Mode>({ k: "exam" });
   const [submitting, setSubmitting] = useState(false);
   const [, setSolving] = useState(false);
