@@ -1,7 +1,7 @@
 // NB-17: matrices from AI Edit / Copilot become the Matrix tool's node, and the
 // MCQ engine keeps every structure (matrix, table, number line, diagram,
 // image, fraction) exactly as approved in the lesson note.
-import { act } from "react";
+import { act, type ReactElement } from "react";
 import { JSDOM } from "jsdom";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
@@ -154,7 +154,7 @@ const setupDom = () => {
   const root = createRoot(host);
   return {
     host,
-    render: async (el: JSX.Element) => { await act(async () => root.render(el)); },
+    render: async (el: ReactElement) => { await act(async () => root.render(el)); },
     cleanup: async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); },
   };
 };
