@@ -5,6 +5,8 @@ import { forcedMcqToQuestion, parseForcedMcq } from "@/lib/lessonnotes/forcedAss
 import { normalizeTier, type AcademiaTier } from "@/lib/academia/tiers";
 import { assignPaperToSession, type McqPaper } from "./api";
 import type { McqQuestion } from "./core";
+import { buildLessonOutline, segmentKey } from "@/lib/lessonnotes/lessonOutline";
+import { withRichNodes } from "./richMcq";
 
 const db = supabase as any;
 
@@ -37,7 +39,12 @@ export async function assignLessonMcq(input: {
   const { data: subject, error: se } = await db.rpc("academia_subject_of_session", { _session: input.sessionId });
   if (se) throw se;
   if (!subject) throw new Error("The Session's subject is not available.");
-  const questions = [{ ...(fromForced ?? (parsed ? { n: 1, ...parsed } : forcedMcqToQuestion(forced!))), source: { notebookId: input.notebookId, subsectionId: input.subsectionId } }];
+  const base = fromForced ?? (parsed ? { n: 1, ...parsed } : forcedMcqToQuestion(forced!));
+  // NB-17: the stored text flattens nothing it can draw (matrices are LaTeX),
+  // and the question's own lesson-note nodes go with it so a matrix, table,
+  // number line or diagram renders exactly as approved.
+  const nodes = await approvedNodes(input.notebookId, input.subsectionId);
+  const questions = [{ ...(nodes ? withRichNodes(base, nodes) : base), source: { notebookId: input.notebookId, subsectionId: input.subsectionId } }];
   const { data: paper, error: pe } = await db.from("academia_mcq_papers").insert({
     // A whole-paper import key must not be reused for individual question copies.
     subject_id: subject, source_notebook_id: null, title: input.title,
@@ -52,4 +59,20 @@ export async function assignLessonMcq(input: {
     throw error;
   }
   return true;
+}
+
+/** The approved lesson-note nodes of one question (its segment), or null. */
+async function approvedNodes(notebookId: string, subsectionId: string): Promise<unknown[] | null> {
+  try {
+    const [{ data: sub }, { data: nb }] = await Promise.all([
+      db.from("notebook_subsections").select("doc_key, doc_section_id").eq("id", subsectionId).maybeSingle(),
+      db.from("notebooks").select("document_json").eq("id", notebookId).maybeSingle(),
+    ]);
+    if (!sub || !nb?.document_json) return null;
+    const seg = buildLessonOutline(nb.document_json).find((s) =>
+      (sub.doc_section_id && s.sectionId === sub.doc_section_id) || (sub.doc_key && segmentKey(s) === sub.doc_key));
+    return seg && !seg.isSolution ? seg.nodes : null;
+  } catch {
+    return null;
+  }
 }

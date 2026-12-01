@@ -1,6 +1,7 @@
 // Read-only lesson note renderer. Same node vocabulary as the editor — the
 // diagrams, tables, graphs and math structures render exactly as authored —
-// but the document cannot be changed. Used by the Mathemagine Community preview.
+// but the document cannot be changed. Used by the Mathemagine Community preview
+// and (NB-17) by the MCQ engine to draw a question exactly as approved.
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -18,6 +19,8 @@ import { MathObjectNode } from "./extensions/MathObject";
 import { StepAnimationNode } from "./extensions/StepAnimation";
 import { MathStructure, MathSlot } from "./extensions/MathStructure";
 import { MathVisual } from "./extensions/MathVisual";
+import { NumberLineArt } from "./extensions/NumberLineArt";
+import { EmojiMedia } from "./extensions/EmojiMedia";
 
 const EMPTY_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
@@ -44,6 +47,8 @@ export function NoteReader({ documentJson }: { documentJson: unknown }) {
         MathSlot,
         MathStructure,
         MathVisual,
+        NumberLineArt,
+        EmojiMedia,
       ],
       content: (documentJson as object) ?? EMPTY_DOC,
       editorProps: {

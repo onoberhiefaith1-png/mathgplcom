@@ -148,9 +148,9 @@ function AddPaperDialog({ subjectId, onClose, onSaved }: { subjectId: string; on
             <ol className="max-h-72 space-y-3 overflow-y-auto rounded-xl border border-border bg-card p-3 text-sm">
               {ranged.map((q) => (
                 <li key={q.n}>
-                  <p className="font-semibold">{q.n}. <McqText text={q.text} k={`pv${q.n}`} />{q.solution ? <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">solution</span> : null}</p>
+                  <p className="font-semibold">{q.n}. <McqText text={q.text} nodes={q.nodes} k={`pv${q.n}`} />{q.solution ? <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">solution</span> : null}</p>
                   <div className="mt-1 grid grid-cols-2 gap-x-4 text-muted-foreground">
-                    {q.options.map((o) => <span key={o.label} className={o.label === q.answer ? "font-semibold text-primary" : ""}>{o.label}. <McqText text={o.text} k={`pv${q.n}${o.label}`} /></span>)}
+                    {q.options.map((o) => <span key={o.label} className={o.label === q.answer ? "font-semibold text-primary" : ""}>{o.label}. <McqText text={o.text} nodes={o.nodes} k={`pv${q.n}${o.label}`} /></span>)}
                   </div>
                 </li>
               ))}

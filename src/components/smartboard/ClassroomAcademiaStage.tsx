@@ -259,7 +259,7 @@ export function ClassroomAcademiaPanel({
                         }`}
                       >
                         <span className="font-bold">{option.label}</span>
-                        <McqText text={option.text} k={option.label} />
+                        <McqText text={option.text} nodes={(option as { nodes?: unknown[] | null }).nodes} k={option.label} />
                       </button>
                     );
                   })}

@@ -58,6 +58,8 @@ export default function SessionMcqPage() {
     () => (itemsQ.data ?? []).map((it) => ({
       n: it.n, text: it.text, options: it.options, answer: it.answer,
       solution: paperQ.data?.questions.find((p) => p.n === it.n)?.solution ?? null,
+      // NB-17: the stem as approved in the lesson note (items keep only text).
+      nodes: paperQ.data?.questions.find((p) => p.n === it.n)?.nodes ?? null,
     })),
     [itemsQ.data, paperQ.data],
   );
@@ -94,7 +96,7 @@ export default function SessionMcqPage() {
             const st = statusOf(q, answers);
             return (
               <div key={q.n} className="rounded-2xl border border-border bg-card p-4">
-                <p className="font-semibold">{displayNumber(index)}. <McqText text={q.text} k={`r${q.n}`} /></p>
+                <p className="font-semibold">{displayNumber(index)}. <McqText text={q.text} nodes={q.nodes} k={`r${q.n}`} /></p>
                 <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
                   {q.options.map((o) => {
                     const isAns = !!q.answer && o.label === q.answer;
@@ -102,7 +104,7 @@ export default function SessionMcqPage() {
                     const ungraded = st === "ungraded";
                     return (
                       <span key={o.label} className={`rounded-lg border px-3 py-1.5 text-sm ${isAns ? "border-primary bg-primary/10 font-semibold" : picked && !ungraded ? "border-destructive bg-destructive/10" : picked ? "border-primary bg-primary/10" : "border-border"}`}>
-                        {o.label}. <McqText text={o.text} k={`r${q.n}${o.label}`} />
+                        {o.label}. <McqText text={o.text} nodes={o.nodes} k={`r${q.n}${o.label}`} />
                         {isAns && <span className="ml-2 text-xs text-primary">Correct</span>}
                         {picked && !isAns && !ungraded && <span className="ml-2 text-xs text-destructive">Your answer</span>}
                         {picked && ungraded && <span className="ml-2 text-xs text-muted-foreground">Your answer</span>}
@@ -127,7 +129,7 @@ export default function SessionMcqPage() {
         <div className="mb-4 flex items-center justify-between gap-2 text-sm">
           <span className="font-semibold text-primary">Question {displayNumber(idx)}{qs.length > 1 ? ` of ${qs.length}` : ""}</span>
         </div>
-        <div className="text-lg font-medium leading-relaxed"><McqText text={q.text} k={`q${q.n}`} /></div>
+        <div className="text-lg font-medium leading-relaxed"><McqText text={q.text} nodes={q.nodes} k={`q${q.n}`} /></div>
           {/* NB-9: shown for one question or many, whenever a Floating
               solution or an Add-to-MCQ activity link exists. */}
           <McqSolutionMenu
@@ -142,7 +144,7 @@ export default function SessionMcqPage() {
               <button key={o.label} type="button" onClick={() => setAnswers((a) => ({ ...a, [q.n]: o.label }))}
                 className={`flex w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left transition ${picked ? "border-primary bg-primary/10" : "border-border hover:border-primary/60 hover:bg-muted/50"}`}>
                 <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${picked ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>{o.label}</span>
-                <span className="min-w-0 flex-1"><McqText text={o.text} k={`o${q.n}${o.label}`} /></span>
+                <span className="min-w-0 flex-1"><McqText text={o.text} nodes={o.nodes} k={`o${q.n}${o.label}`} /></span>
               </button>
             );
           })}

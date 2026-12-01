@@ -145,7 +145,7 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
               )}
             </span>
           </div>
-          <div className="text-lg font-medium leading-relaxed"><McqText text={q.text} k={`q${q.n}`} /></div>
+          <div className="text-lg font-medium leading-relaxed"><McqText text={q.text} nodes={q.nodes} k={`q${q.n}`} /></div>
           {!reviewing && (
             <McqSolutionMenu
               question={q}
@@ -166,7 +166,7 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
                   onClick={() => {tracking?.onPick(q.n,o.label);setAnswers((a) => ({ ...a, [q.n]: o.label }));}}
                   className={`flex w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left transition ${cls}`}>
                   <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${picked || correct ? (wrong ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground") : "bg-muted text-foreground"}`}>{o.label}</span>
-                  <span className="min-w-0 flex-1"><McqText text={o.text} k={`o${q.n}${o.label}`} /></span>
+                  <span className="min-w-0 flex-1"><McqText text={o.text} nodes={o.nodes} k={`o${q.n}${o.label}`} /></span>
                   {wrong && <span className="text-xs font-semibold text-destructive">Your answer</span>}
                   {correct && <span className="text-xs font-semibold text-primary">Correct answer</span>}
                 </button>

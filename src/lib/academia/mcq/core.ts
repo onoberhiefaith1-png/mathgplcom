@@ -1,9 +1,17 @@
 // Pure multiple-choice helpers shared by the web Academia and Mathemagine.
 
-export interface McqOption { label: string; text: string }
+import { structureToLatex } from "@/lib/lessonnotes/mathStructureLatex";
+import { isObjectNodeType } from "@/lib/floating/solutionItems";
+
+/** `nodes` (NB-17): the option exactly as approved in the lesson note
+ *  (TipTap JSON), drawn by the lesson note's own renderer. `text` stays the
+ *  plain/LaTeX form for marking and older papers. */
+export interface McqOption { label: string; text: string; nodes?: unknown[] | null }
 /** A lesson-note solution (Floating Numbers lines) linked to one MCQ question. */
 export interface McqSolution { lines: unknown[]; questionText?: string | null; objects?: unknown[] | null; notebookId?: string | null; subsectionId?: string | null }
 export interface McqQuestion { n: number; text: string; options: McqOption[]; answer: string | null; solution?: McqSolution | null;
+  /** NB-17: the stem exactly as approved in the lesson note (TipTap JSON). */
+  nodes?: unknown[] | null;
   /** NB-9: Add to MCQ — the Academia activity this question opens (kept on the paper). */
   activityLink?: McqQuestionActivityLink | null }
 export interface McqQuestionActivityLink { activity_id: string; sides: ("practice" | "play")[]; created_by: string | null; created_at: string }
@@ -16,21 +24,38 @@ export function withSolution(questions: McqQuestion[], n: number, solution: McqS
 export interface McqIssue { n: number; message: string }
 export type McqAnswers = Record<number, string>;
 
+/** One line of a lesson note, with the document nodes it came from (NB-17:
+ *  the MCQ engine keeps those nodes so a matrix, table or diagram renders
+ *  exactly as approved). `line` is null for an object with no text form. */
+export interface DocLineEntry { line: string | null; nodes: unknown[] }
+
 /** Flatten a lesson-note document (TipTap JSON) into text lines. */
 export function docToLines(doc: unknown): string[] {
-  const lines: string[] = [];
+  return docToEntries(doc).flatMap((e) => (e.line == null ? [] : [e.line]));
+}
+
+const TEXT_BLOCKS = ["paragraph", "heading", "mathBlock", "math_block", "codeBlock"];
+
+export function docToEntries(doc: unknown): DocLineEntry[] {
+  const entries: DocLineEntry[] = [];
   // hardBreak is a real newline; inline maths contributes its value so
-  // fractions/powers written with the maths tool survive as text.
+  // fractions/powers written with the maths tool survive as text, and a
+  // math structure (matrix, fraction, root…) becomes its LaTeX — never its
+  // cells run together ("K325").
   const text = (n: any): string => {
     if (!n || typeof n !== "object") return "";
     if (n.type === "text") return String(n.text ?? "");
     if (n.type === "hardBreak") return "\n";
     if (["mathInline", "math_inline", "mathBlock", "math_block"].includes(n.type)) return String(n.attrs?.value ?? n.attrs?.entry ?? "");
+    if (n.type === "mathStructure") {
+      const slots = (Array.isArray(n.content) ? n.content : []).map(text);
+      return structureToLatex(String(n.attrs?.kind ?? "fraction"), (n.attrs?.attrs as Record<string, unknown>) ?? {}, slots);
+    }
     return Array.isArray(n.content) ? n.content.map(text).join("") : "";
   };
-  const emit = (t: string, prefix = "") => {
+  const emit = (t: string, nodes: unknown[], prefix = "") => {
     const parts = t.split(/\n+/).map((s) => s.trimEnd()).filter(s => s.trim());
-    parts.forEach((p, i) => lines.push(i === 0 && prefix ? `${prefix} ${p}` : p));
+    parts.forEach((p, i) => entries.push({ line: i === 0 && prefix ? `${prefix} ${p}` : p, nodes }));
   };
   const walk = (n: any, listNumber: number | null) => {
     if (!n || typeof n !== "object") return;
@@ -42,18 +67,27 @@ export function docToLines(doc: unknown): string[] {
     }
     if (n.type === "listItem") {
       const t = text(n).trimEnd();
-      if (t.trim()) emit(t, listNumber != null ? `${listNumber}.` : "");
+      const kids = Array.isArray(n.content) ? n.content : [];
+      if (t.trim()) emit(t, kids, listNumber != null ? `${listNumber}.` : "");
+      else if (kids.length) entries.push({ line: null, nodes: kids });
       return;
     }
-    if (["paragraph", "heading", "mathBlock", "math_block"].includes(n.type) || n.type === "text") {
-      const t = text(n).trimEnd();
-      if (t.trim()) emit(t);
+    if (TEXT_BLOCKS.includes(n.type) || n.type === "text") {
+      const t = n.type === "codeBlock" ? text(n) : text(n).trimEnd();
+      if (t.trim()) emit(t, [n]);
+      else if (n.type === "paragraph" && Array.isArray(n.content) && n.content.length) entries.push({ line: null, nodes: [n] });
+      return;
+    }
+    // Tables, diagrams, graphs, images: no text line, but they belong to the
+    // question they sit in.
+    if (isObjectNodeType(n.type) && n.type !== "horizontalRule" && n.type !== "blockquote") {
+      entries.push({ line: null, nodes: [n] });
       return;
     }
     if (Array.isArray(n.content)) n.content.forEach((c: any) => walk(c, null));
   };
   walk(doc, null);
-  return lines;
+  return entries;
 }
 
 const Q_RE = /^(?:question\s*)?(\d{1,3})\s*[.):]?\s*(.*)$/i;

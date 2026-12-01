@@ -101,6 +101,10 @@ OBJECT EMISSION CONTRACT — MATRICES, TABLES, FIGURES
       \\begin{pmatrix}1 & 2\\\\3 & 4\\end{pmatrix}
   A matrix written as a tuple list ("A = (1, 2; 3, 4)"), as stacked plain lines,
   or with hand-drawn brackets is a BUG.
+  Use bmatrix for square brackets, pmatrix for parentheses and vmatrix for a
+  determinant |…|. Keep the environment ON the line it belongs to, in a stem
+  ("24. Given that det \\begin{bmatrix}k & 3\\\\2 & 5\\end{bmatrix} = 14, find k.")
+  and in every multiple-choice option ("B. \\begin{bmatrix}2 & -1\\\\-3 & 2\\end{bmatrix}").
 
   TABLE (frequency tables, standard-deviation working, grouped data) — one row
   per line, cells separated by a single pipe, header row first, nothing else on

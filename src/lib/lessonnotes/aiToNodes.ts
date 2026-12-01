@@ -24,6 +24,7 @@ import { mergeWorkingTables } from "@/lib/lessonnotes/ai/deriveSubcells";
 
 import { normalizeMathSource } from "@/lib/notebook/mathNormalize";
 import { hasDirectives, splitDirectives } from "@/lib/lessonnotes/ai/materializeDirectives";
+import { matricesToLatex } from "./matrixText";
 import { canonicaliseNumberLines, isNumberLineLabelRow, isNumberLineRay, liftNumberLineFences } from "./numberLineArt";
 import { isProtectedNumberLine, prepareLessonImport, repairLessonNotation } from "../../../supabase/functions/notebook-ai/lessonImportNormalise.ts";
 
@@ -325,7 +326,9 @@ export function aiTextToNodes(
   // Number lines are rebuilt to the standard FIRST, while the pasted spacing
   // is still there to read: any drawing (ChatGPT "<--|--o-->", label row
   // above or below, collapsed labels) becomes one tick per label.
-  const standard = canonicaliseNumberLines(liftNumberLineFences(textIn));
+  // Matrices likewise: any pasted / ChatGPT shape becomes ONE matrix
+  // environment, which becomes the Matrix tool's own node below (NB-17).
+  const standard = matricesToLatex(canonicaliseNumberLines(liftNumberLineFences(textIn)));
   const text = repairLessonNotation(prepareLessonImport(opts?.existingHeading
     ? stripDuplicateHeading(standard, opts.existingHeading)
     : standard));

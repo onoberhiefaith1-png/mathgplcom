@@ -74,7 +74,7 @@ export async function deletePaper(id: string) {
 // A teacher copies one or two questions from a paper into a Session; students
 // get a standalone MCQ card next to Practice/Play and Adventure.
 
-export interface McqSessionItem { id: string; n: number; text: string; options: { label: string; text: string }[]; answer: string | null }
+export interface McqSessionItem { id: string; n: number; text: string; options: { label: string; text: string; nodes?: unknown[] | null }[]; answer: string | null }
 
 export async function sessionSubjectId(sessionId: string): Promise<string | null> {
   const { data } = await db.rpc("academia_subject_of_session", { _session: sessionId });
