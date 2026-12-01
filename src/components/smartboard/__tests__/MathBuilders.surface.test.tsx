@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { VerticalWorkingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/VerticalWorkingBuilder";
+import { divisionWorking } from "@/lib/lessonnotes/assets/divisionWorking";
 import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
 import { StructureStage } from "@/components/structures/StructureStage";
 import { insertAsset } from "@/lib/lessonnotes/assets/insert";
@@ -135,6 +136,28 @@ it("draws the selected base's headings and static numeral subscripts on the boar
     await act(async () => root.render(<VerticalWorkingBuilder
       attrs={{ mathBuilder: "verticalSubtraction", radix: 3 }} selected onChange={onChange} />));
     expect(headings()).toEqual(["27", "9", "3", "1"]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("renders a base-division bracket, retains the operands and hides unanswered quotient digits", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    const solution = divisionWorking("baseDivision", { divisor: "11", dividend: "1100", base: "2" })!;
+    const cells = solution.rows.map((row) => row.role === "Dividend" ? row.values : row.values.map(() => ""));
+    await act(async () => root.render(<StructureStage structureId="builderdivision"
+      structureAttrs={{ mathBuilder: "baseDivision", ...solution }} cells={cells}
+      lockedKeys={solution.givenCells} editable
+    />));
+    expect(host.querySelector('[data-division-layout="baseDivision"]')).not.toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('button[data-sb-cell="1:0"]')?.disabled).toBe(true);
+    expect(host.querySelector('button[data-sb-cell="1:0"]')?.textContent).toBe("11");
+    expect(host.querySelector('button[data-sb-cell="0:2"]')?.textContent).toBe("");
+    expect(host.querySelectorAll("sub").length).toBeGreaterThan(1);
   } finally {
     await act(async () => root.unmount());
     host.remove();

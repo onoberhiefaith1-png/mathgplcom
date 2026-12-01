@@ -164,8 +164,48 @@ describe("Math Builders", () => {
     for (const directive of bad) expect(splitDirectives(directive).every((entry) => entry.kind === "text")).toBe(true);
   });
 
+  it("builds short division carries and base division working with their distinct layouts", () => {
+    const short = gridFromObject(objectFromExample('[[tool:mathBuilder kind="shortDivision" dividend="647" divisor="6"]]'))!;
+    expect(short.cells).toEqual([["", "1", "0", "7"], ["", "", "", "4"], ["6", "6", "4", "7"], ["", "", "", "5"]]);
+    expect(defaultRetainedCells(short)).toEqual(["2:0", "2:1", "2:2", "2:3"]);
+    const binary = gridFromObject(objectFromExample('[[tool:mathBuilder kind="baseDivision" dividend="1100" divisor="11" base="2"]]'))!;
+    expect(binary.cells[0]).toEqual(["", "", "1", "0", "0"]);
+    expect(binary.cells.at(-1)).toEqual(["", "", "", "", "0"]);
+    expect(isCellCorrect({ grid: binary } as TableGroup, { "0:2": "01" }, "0:2")).toBe(true);
+    expect(isCellCorrect({ grid: binary } as TableGroup, { "0:2": "2-1" }, "0:2")).toBe(false);
+    const hex = gridFromObject(objectFromExample('[[tool:mathBuilder kind="baseDivision" dividend="FF" divisor="A" base="16"]]'))!;
+    expect(hex.cells[0]).toEqual(["", "1", "9"]);
+    expect(hex.cells.at(-1)).toEqual(["", "", "5"]);
+  });
+
+  it("builds synthetic division with missing coefficients and keeps square root pairs aligned", () => {
+    const synthetic = gridFromObject(objectFromExample('[[tool:mathBuilder kind="syntheticDivision" root="2" coefficients="1|0|−5|6"]]'))!;
+    expect(synthetic.cells).toEqual([["2", "1", "0", "-5", "6"], ["", "", "2", "4", "-2"], ["", "1", "2", "-1", "4"]]);
+    const square = gridFromObject(objectFromExample('[[tool:mathBuilder kind="squareRootWorking" radicand="144"]]'))!;
+    expect(square.cells).toEqual([["", "1", "2"], ["", "1", "44"], ["", "1", ""], ["", "", "44"], ["", "", "22"], ["", "", "44"], ["", "", "0"]]);
+    const nonsquare = gridFromObject(objectFromExample('[[tool:mathBuilder kind="squareRootWorking" radicand="320"]]'))!;
+    expect(nonsquare.cells[0]).toEqual(["", "1", "7"]);
+    expect(nonsquare.cells.at(-1)).toEqual(["", "", "31"]);
+  });
+
+  it("builds polynomial long division with powers aligned and rejects fractional quotient steps", () => {
+    const input = '[[tool:mathBuilder kind="polynomialLongDivision" dividend="1|3|2" divisor="1|1"]]';
+    const grid = gridFromObject(objectFromExample(input))!;
+    expect(grid.cells).toEqual([
+      ["", "", "1", "2"], ["x + 1", "1", "3", "2"], ["", "1", "1", ""],
+      ["", "", "2", "2"], ["", "", "2", "2"], ["", "", "", "0"],
+    ]);
+    expect(defaultRetainedCells(grid)).toEqual(["1:0", "1:1", "1:2", "1:3"]);
+    const withRemainder = gridFromObject(objectFromExample('[[tool:mathBuilder kind="polynomialLongDivision" dividend="1|0|1" divisor="1|-1"]]'))!;
+    expect(withRemainder.cells.at(-1)).toEqual(["", "", "", "2"]);
+    const fractional = '[[tool:mathBuilder kind="polynomialLongDivision" dividend="1|0|1" divisor="2|1"]]';
+    expect(splitDirectives(fractional).every((entry) => entry.kind === "text")).toBe(true);
+  });
+
   it("rejects invalid parameter sets without inserting broken builders", () => {
     for (const directive of [
+      '[[tool:mathBuilder kind="baseDivision" dividend="110" divisor="0" base="2"]]',
+      '[[tool:mathBuilder kind="shortDivision" dividend="648" divisor="12"]]',
       '[[tool:mathBuilder kind="baseConversion" decimal="25" base="1"]]',
       '[[tool:mathBuilder kind="barChart" labels="A|B" values="3|12" axisMax="10"]]',
       '[[tool:mathBuilder kind="venn" sets="A|B" counts="1|2|3"]]',

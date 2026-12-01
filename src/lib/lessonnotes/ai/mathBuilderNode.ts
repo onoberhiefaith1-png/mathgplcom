@@ -1,3 +1,4 @@
+import { divisionWorking } from "@/lib/lessonnotes/assets/divisionWorking";
 import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
 import { mathBuilderById } from "@/lib/lessonnotes/assets/mathBuilders";
 
@@ -51,6 +52,10 @@ export function mathBuilderNode(params: Record<string, string>) {
   const kind = attrs.mathBuilder;
   if (builder.render.visual === "builderVertical") {
     const working = verticalWorking(String(kind), params);
+    if (!working) return null;
+    Object.assign(attrs, working);
+  } else if (builder.render.visual === "builderDivision") {
+    const working = divisionWorking(String(kind), params);
     if (!working) return null;
     Object.assign(attrs, working);
   } else if (kind === "baseConversion") {

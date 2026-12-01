@@ -50,6 +50,7 @@ export const STRUCTURE_IDS: Record<string, string> = {
   builderpie: "Pie chart",
   builderprobability: "Two-stage probability tree",
   buildervertical: "Vertical arithmetic",
+  builderdivision: "Division",
   buildervenn: "Two-set Venn diagram",
 };
 
@@ -253,6 +254,7 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
       return baseConversionGrid(obj.objId, label, a);
     case "placevaluechart":
       return placeValueGrid(obj.objId, label, a);
+    case "builderdivision":
     case "buildervertical": {
       if (!Array.isArray(a.rows) || !a.rows.length || !Array.isArray(a.rows[0]?.values) || !a.rows[0].values.length) return null;
       const cols = a.rows[0].values.length;
@@ -331,6 +333,7 @@ export const attrsWithGrid = (
           r: at(r, 2),
         })),
       };
+    case "builderdivision":
     case "buildervertical":
       return { ...flatAttrs, rows: (flatAttrs.rows ?? []).map((row: Record<string, unknown>, r: number) => ({ ...row, values: cells[r] ?? [] })) };
     case "builderprobability":

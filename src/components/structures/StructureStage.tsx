@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { PieBuilder, ProbabilityTreeBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/TreeAndPieBuilders";
+import { DivisionWorkingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/DivisionWorkingBuilder";
 import { VerticalWorkingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/VerticalWorkingBuilder";
 import { BarBuilder, VennBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/MathBuilderVisuals";
 import { LongDivision } from "@/components/lessonnotes/extensions/visuals/arithmetic/LongDivision";
@@ -39,6 +40,7 @@ const ASSETS: Record<string, React.ComponentType<{
   builderpie: PieBuilder,
   builderprobability: ProbabilityTreeBuilder,
   buildervertical: VerticalWorkingBuilder,
+  builderdivision: DivisionWorkingBuilder,
 };
 
 export const canRenderStructure = (structureId?: string | null): boolean =>

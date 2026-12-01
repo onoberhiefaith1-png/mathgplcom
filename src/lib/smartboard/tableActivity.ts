@@ -170,13 +170,18 @@ export const isCellCorrect = (
   if (!expected) return true; // blank teacher cell — any answer accepted
   const attrs = group.grid.structureAttrs;
   const radix = Number(attrs?.radix);
-  if (group.grid.structureId === "buildervertical" && Number.isInteger(radix) && radix >= 2 && radix <= 36 && radix !== 10) {
+  if ((group.grid.structureId === "buildervertical" || group.grid.structureId === "builderdivision") && Number.isInteger(radix) && radix >= 2 && radix <= 36 && radix !== 10) {
     const isNumeral = (value: string): boolean => /^[0-9a-z]+$/i.test(value) &&
       [...value].every((symbol) => parseInt(symbol, 36) < radix);
     const canonical = (value: string) => value.toUpperCase().replace(/^0+(?=.)/, "");
     return isNumeral(given) && isNumeral(expected) && canonical(given) === canonical(expected);
   }
   if (normalise(given) === normalise(expected)) return true;
+  if ((attrs?.mathBuilder === "syntheticDivision" || attrs?.mathBuilder === "polynomialLongDivision") && /^-?\d+$/.test(expected)) {
+    const entered = given.replace(/^−/, "-");
+    if (/^-?\d+$/.test(entered)) return BigInt(entered) === BigInt(expected);
+    if (!Number.isSafeInteger(Number(expected))) return false;
+  }
   const a = cellNumber(given);
   const b = cellNumber(expected);
   return a !== null && b !== null && Math.abs(a - b) < 1e-9;
