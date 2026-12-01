@@ -33,6 +33,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { useNavigate, useParams } from "@/lib/router-compat";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
+import { NumberLineArt } from "./extensions/NumberLineArt";
 import { useServerFn } from "@tanstack/react-start";
 import StarterKit from "@tiptap/starter-kit";
 import { closeHistory } from "@tiptap/pm/history";
@@ -2097,6 +2098,7 @@ function DocumentEditorInner({
       MathSlot,
       MathStructure,
       MathVisual,
+      NumberLineArt,
       EmojiMedia,
       CanvasFrame,
       CanvasEmbed,

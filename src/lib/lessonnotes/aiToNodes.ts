@@ -24,6 +24,7 @@ import { mergeWorkingTables } from "@/lib/lessonnotes/ai/deriveSubcells";
 
 import { normalizeMathSource } from "@/lib/notebook/mathNormalize";
 import { hasDirectives, splitDirectives } from "@/lib/lessonnotes/ai/materializeDirectives";
+import { isNumberLineLabelRow, isNumberLineRay } from "./numberLineArt";
 import { isProtectedNumberLine, prepareLessonImport, repairLessonNotation } from "../../../supabase/functions/notebook-ai/lessonImportNormalise.ts";
 
 type TipTapNode = any;
@@ -445,8 +446,11 @@ function plainAiTextToNodes(text: string): TipTapNode[] {
   const chunks: Array<{ kind: "art" | "text"; lines: string[] }> = [];
   for (const raw of rawLines) {
     const line = raw.replace(/[ \t]+$/, "");
-    const art = isProtectedNumberLine(line);
     const last = chunks[chunks.length - 1];
+    // The label row under a number line stays with it, spacing and all, so
+    // each number can be drawn under its own tick.
+    const art = isProtectedNumberLine(line) ||
+      (last?.kind === "art" && isNumberLineRay(last.lines[last.lines.length - 1] ?? "") && isNumberLineLabelRow(line));
     if (last && last.kind === (art ? "art" : "text")) last.lines.push(line);
     else chunks.push({ kind: art ? "art" : "text", lines: [line] });
   }

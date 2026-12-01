@@ -16,6 +16,7 @@ import { normaliseExponentSyntax } from "@/lib/notebook/exponentForm";
 import { renderMathInline, HAS_MATH } from "@/lib/notebook/mathRender";
 import { Inked } from "./Inked";
 import { sanitizePresentation } from "@/lib/lessonnotes/outputHygiene";
+import { isNumberLineRay, numberLineArtSvg, splitNumberLineArt } from "@/lib/lessonnotes/numberLineArt";
 
 /** Tokens that must NEVER reach the DOM as visible text.
  *  These are programming-syntax shapes the display gate could not sanitise.
@@ -75,6 +76,28 @@ const splitRuns = (line: string): { kind: "prose" | "math"; text: string }[] => 
 export const SmartboardLessonText = ({
   children, seed = 1, jitter = 0.08, style, className, placeholderColor,
 }: Props): ReactNode => {
+  // A text number line is drawn as a real one (labels under their ticks)
+  // before the gate collapses the spacing of its label row.
+  const rawLines = String(children ?? "").split(/\r?\n/);
+  if (rawLines.some(isNumberLineRay)) {
+    const parts = splitNumberLineArt(rawLines);
+    if (parts.some((part) => "art" in part)) {
+      const groups: Array<{ art: string } | { text: string[] }> = [];
+      for (const part of parts) {
+        const last = groups[groups.length - 1];
+        if ("art" in part) groups.push({ art: numberLineArtSvg(part.art) });
+        else if (last && "text" in last) last.text.push(part.line);
+        else groups.push({ text: [part.line] });
+      }
+      return (
+        <span className={className} style={{ display: "block", maxWidth: "100%", ...style }}>
+          {groups.map((group, gi) => "art" in group
+            ? <span key={gi} data-testid="smartboard-number-line" style={{ display: "block", margin: "0.25em 0" }} dangerouslySetInnerHTML={{ __html: group.art }} />
+            : <span key={gi} style={{ display: "block" }}><SmartboardLessonText seed={seed + gi * 31} jitter={jitter} placeholderColor={placeholderColor}>{group.text.join("\n")}</SmartboardLessonText></span>)}
+        </span>
+      );
+    }
+  }
   const cleaned = safeLessonText(children);
   if (cleaned == null) return null;
   if (!cleaned.trim()) return null;
