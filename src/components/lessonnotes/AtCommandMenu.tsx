@@ -19,7 +19,7 @@ import { listRecent, getLastInserted } from "@/lib/lessonnotes/assets/recents";
 import type { AtCommandState } from "./extensions/AtCommand";
 import { MatrixCreateDialog, type MatrixDialogKind, type MatrixDialogResult } from "./MatrixCreateDialog";
 
-const builderCategories: AssetDef[] = [...new Set(MATH_BUILDERS.map((builder) => builder.group))].map((group) => ({
+export const MATH_BUILDER_CATEGORIES: AssetDef[] = [...new Set(MATH_BUILDERS.map((builder) => builder.group))].map((group) => ({
   id: "math-builders-" + group?.toLowerCase(),
   label: group ?? "Calculations",
   category: "Math Builders",
@@ -31,7 +31,7 @@ const builderMenu: AssetDef = {
   label: "Math Builders",
   category: "Math Builders",
   keywords: [],
-  render: { kind: "variants", children: builderCategories },
+  render: { kind: "variants", children: MATH_BUILDER_CATEGORIES },
 };
 
 const MATRIX_RE = /^mat(\d+)x(\d+)$/i;
