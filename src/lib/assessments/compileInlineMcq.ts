@@ -1,4 +1,5 @@
 import { parseInlineMcq, type InlineMcq } from "@/lib/lessonnotes/inlineMcq";
+import { canonicaliseNumberLines } from "@/lib/lessonnotes/numberLineArt";
 import type { FloatingLine } from "@/lib/lessonnotes/floatingCompile";
 
 /** One answer slot, using the existing deterministic grading contract. */
@@ -8,7 +9,7 @@ export function inlineMcqLine(q: InlineMcq, questionId: string): FloatingLine {
     arrangement: q.options.map((_, i) => i), marks: 1 };
 }
 export function compileInlineMcq(source: string, questionId: string) {
-  const mcq = parseInlineMcq(source);
+  const mcq = parseInlineMcq(canonicaliseNumberLines(source));
   if (!mcq) return null;
   const line = inlineMcqLine(mcq, questionId);
   return {

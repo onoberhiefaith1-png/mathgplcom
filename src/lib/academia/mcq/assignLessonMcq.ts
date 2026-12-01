@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { parseInlineMcq } from "@/lib/lessonnotes/inlineMcq";
+import { canonicaliseNumberLines } from "@/lib/lessonnotes/numberLineArt";
 import { forcedMcqToQuestion, parseForcedMcq } from "@/lib/lessonnotes/forcedAssign";
 import { normalizeTier, type AcademiaTier } from "@/lib/academia/tiers";
 import { assignPaperToSession, type McqPaper } from "./api";
@@ -22,7 +23,9 @@ export async function assignLessonMcq(input: {
   const { data: blocks, error } = await db.from("notebook_blocks")
     .select("content_ascii").eq("subsection_id", input.subsectionId).eq("kind", "problem").order("order_index");
   if (error) throw error;
-  const source = (blocks ?? []).map((block: { content_ascii: string | null }) => block.content_ascii ?? "").join("\n");
+  // The stored question (stem and options) carries each number line as the
+  // standard drawing, so Practice/Play draws it exactly as the lesson note.
+  const source = canonicaliseNumberLines((blocks ?? []).map((block: { content_ascii: string | null }) => block.content_ascii ?? "").join("\n"));
   const parsed = parseInlineMcq(source) ?? parseInlineMcq(source.replace(/\\n(?=\s|[A-F]\s*[.):–—-]|\([A-F]\)|(?:correct\s+)?(?:answer|option)\b)/gi, "\n"));
   const forced = parsed ? null : parseForcedMcq(source);
   const fromForced = pendingForcedMcq;

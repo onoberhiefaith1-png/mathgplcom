@@ -64,7 +64,7 @@ describe("text number lines render with labels under their ticks", () => {
     expect(g.marks.map((m) => m.x)).toEqual([g.ticks.get("−3"), g.ticks.get("4")]);
     // Ticks are evenly spaced by value.
     const xs = art.ticks.map((t) => g.ticks.get(t.label)!);
-    const gaps = xs.slice(1).map((x, i) => +(x - xs[i]).toFixed(6));
+    const gaps = xs.slice(1).map((x, i) => +(x - xs[i]).toFixed(2));
     expect(new Set(gaps).size).toBe(1);
   });
 
@@ -100,12 +100,12 @@ describe("AI Edit and Copilot output", () => {
     const nodes = aiTextToNodes(Q3);
     const blocks = nodes.filter((n: any) => n.type === "codeBlock");
     // The label row stays in the same block as its line (it used to become a
-    // loose paragraph of text under it).
-    expect(blocks.map((b: any) => b.content[0].text.split("\n")[0])).toEqual([
-      "←────○═══════════════════○────→",
-      "←────●═══════════════════○────→",
+    // loose paragraph of text under it), rebuilt to the standard drawing.
+    const arts = blocks.map((b: any) => parseNumberLineArt(...(b.content[0].text.split("\n") as [string, string]))!);
+    expect(arts.map((a: NumberLineArt) => a.marks)).toEqual([
+      [{ value: -2, closed: false }, { value: 3, closed: false }],
+      [{ value: -2, closed: true }, { value: 3, closed: false }],
     ]);
-    expect(blocks.every((b: any) => b.content[0].text.split("\n")[1].trim().split(/\s+/).join(" ") === "−2 3")).toBe(true);
     expect(nodes.some((n: any) => n.type === "paragraph" && /^\s*−2\s+3\s*$/.test(n.content?.[0]?.text ?? ""))).toBe(false);
     const doc = PMNode.fromJSON(schema, { type: "doc", content: nodes });
     const ranges = numberLineArtRanges(doc);

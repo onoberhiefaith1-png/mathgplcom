@@ -15,6 +15,7 @@
 //    Ordinary paragraphs and descriptive headings are content, never markers.
 //  - NO AI is involved. This is pure editor state.
 
+import { canonicaliseNumberLines, isNumberLineLabelRow, isNumberLineRay } from "./numberLineArt";
 import {
   REPEATABLE_SECTION_KINDS,
   SECTION_LABELS,
@@ -322,13 +323,16 @@ export function renderSegmentBody(
   for (const n of nodes ?? []) {
     if (!n) continue;
     if (isObjectNodeType(n.type)) { pushObject(n); continue; }
-    const t = nodeText(n).trim();
-    if (t) lines.push(t);
+    const raw = nodeText(n);
+    // A number line's label row keeps its leading spaces (trimming it is
+    // what moved the "2" off its tick on the way to MCQ / Academia).
+    const t = raw.split("\n").some((l) => isNumberLineRay(l) || isNumberLineLabelRow(l)) ? raw.replace(/^\n+|\s+$/g, "") : raw.trim();
+    if (t.trim()) lines.push(t);
     const inlineObjs: Node[] = [];
     collectInlineObjects(n, inlineObjs);
     for (const o of inlineObjs) pushObject(o);
   }
-  return { text: lines.join("\n").trim(), objects };
+  return { text: canonicaliseNumberLines(lines.join("\n")).trim(), objects };
 }
 
 /** Objects that may be shown on the student Smartboard for this segment. */

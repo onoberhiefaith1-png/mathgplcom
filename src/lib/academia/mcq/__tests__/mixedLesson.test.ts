@@ -1,3 +1,4 @@
+import { numberLineArtText, parseNumberLineArt, splitNumberLineArt } from "@/lib/lessonnotes/numberLineArt";
 import { arrangePreservePaste } from "../../../../../supabase/functions/notebook-ai/preserveContentArrange";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -27,7 +28,8 @@ describe("mixed inequalities lesson supplied by the teacher", () => {
     expect(result.issues).toEqual([]);
     expect(result.questions[0].text).toBe("Read x < 4 in words.");
     expect(result.questions[1].text).toBe("Does x = 3 satisfy x ≥ 3?");
-    expect(result.questions[2].options[1].text).toBe("←────●═══════════════════○────→\n    −2                   3");
+    // Number lines travel as the standard drawing: one tick per label.
+    expect(result.questions[2].options[1].text).toBe(numberLineArtText(parseNumberLineArt("←────●═══════════════════○────→", "    −2                   3")!));
     expect(JSON.stringify(doc)).toBe(before);
   });
   it("reads the photographed legacy shape with correct answers below Solution headings", () => {
@@ -63,7 +65,7 @@ describe("mixed inequalities lesson supplied by the teacher", () => {
     const parsed = extractLessonMcqs(docOf(output!));
     expect(parsed.questions).toHaveLength(3);
     expect(parsed.skippedWorked).toBe(2);
-    expect(parsed.questions[2].options[1].text).toContain("\n    −2                   3");
+    expect(splitNumberLineArt(parsed.questions[2].options[1].text.split("\n")).find((x) => "art" in x)).toEqual({ art: parseNumberLineArt("←────●═══════════════════○────→", "−2 3") });
   });
   it("keeps styled correct-answer rows and Answer: C inside the MCQ, not as Solution markers", () => {
     for (const answer of ["**Correct Answer: B**", "**Correct Answer:** B", "Answer: B"]) {

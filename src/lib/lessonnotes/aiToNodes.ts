@@ -24,7 +24,7 @@ import { mergeWorkingTables } from "@/lib/lessonnotes/ai/deriveSubcells";
 
 import { normalizeMathSource } from "@/lib/notebook/mathNormalize";
 import { hasDirectives, splitDirectives } from "@/lib/lessonnotes/ai/materializeDirectives";
-import { isNumberLineLabelRow, isNumberLineRay } from "./numberLineArt";
+import { canonicaliseNumberLines, isNumberLineLabelRow, isNumberLineRay, liftNumberLineFences } from "./numberLineArt";
 import { isProtectedNumberLine, prepareLessonImport, repairLessonNotation } from "../../../supabase/functions/notebook-ai/lessonImportNormalise.ts";
 
 type TipTapNode = any;
@@ -322,9 +322,13 @@ export function aiTextToNodes(
   // Only strip when the caller names the heading it already renders. With no
   // existing heading there is nothing to duplicate, and removing the label
   // would silently delete a genuine "Example 2" / "Solution 2" section marker.
+  // Number lines are rebuilt to the standard FIRST, while the pasted spacing
+  // is still there to read: any drawing (ChatGPT "<--|--o-->", label row
+  // above or below, collapsed labels) becomes one tick per label.
+  const standard = canonicaliseNumberLines(liftNumberLineFences(textIn));
   const text = repairLessonNotation(prepareLessonImport(opts?.existingHeading
-    ? stripDuplicateHeading(textIn, opts.existingHeading)
-    : textIn));
+    ? stripDuplicateHeading(standard, opts.existingHeading)
+    : standard));
   if (!text.trim()) return [{ type: "paragraph" }];
   const out: TipTapNode[] = [];
   for (const part of splitDirectives(text, opts)) {
@@ -442,14 +446,16 @@ function plainAiTextToNodes(text: string): TipTapNode[] {
   if (!text) return [{ type: "paragraph" }];
   // Number-line drawings are lifted out before hygiene and the display gate,
   // which would collapse their spacing and rewrite 13/3 as a fraction.
-  const rawLines = text.replace(/\r\n/g, "\n").split("\n");
+  // Rebuilt again here: an earlier pass may have collapsed the label row,
+  // which still reads exactly (one tick per label).
+  const rawLines = canonicaliseNumberLines(text.replace(/\r\n/g, "\n")).split("\n");
   const chunks: Array<{ kind: "art" | "text"; lines: string[] }> = [];
   for (const raw of rawLines) {
     const line = raw.replace(/[ \t]+$/, "");
     const last = chunks[chunks.length - 1];
     // The label row under a number line stays with it, spacing and all, so
     // each number can be drawn under its own tick.
-    const art = isProtectedNumberLine(line) ||
+    const art = isProtectedNumberLine(line) || isNumberLineRay(line) ||
       (last?.kind === "art" && isNumberLineRay(last.lines[last.lines.length - 1] ?? "") && isNumberLineLabelRow(line));
     if (last && last.kind === (art ? "art" : "text")) last.lines.push(line);
     else chunks.push({ kind: art ? "art" : "text", lines: [line] });
@@ -503,8 +509,8 @@ function plainAiTextToNodes(text: string): TipTapNode[] {
   };
   for (const chunk of chunks) {
     if (chunk.kind === "art") {
-      const body = chunk.lines.map((l) => l.replace(/\u00a0/g, " ")).join("\n").trim();
-      if (body) out.push({ type: "codeBlock", content: [{ type: "text", text: body }] });
+      const body = chunk.lines.map((l) => l.replace(/\u00a0/g, " ")).join("\n").replace(/^\n+|\s+$/g, "");
+      if (body.trim()) out.push({ type: "codeBlock", content: [{ type: "text", text: body }] });
       continue;
     }
     pushText(chunk.lines.join("\n"));

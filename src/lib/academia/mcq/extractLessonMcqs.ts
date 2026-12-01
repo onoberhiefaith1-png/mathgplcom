@@ -1,4 +1,5 @@
 import { isMcqAnswerLabel, parseInlineMcq } from "@/lib/lessonnotes/inlineMcq";
+import { canonicaliseNumberLines } from "@/lib/lessonnotes/numberLineArt";
 import { sessionMarkerAt } from "@/lib/lessonnotes/sessionArrange";
 import { docToLines, type McqIssue, type McqQuestion } from "./core";
 
@@ -12,7 +13,8 @@ export function extractLessonMcqs(doc: unknown): { questions: McqQuestion[]; iss
     const answers = [...block.body, ...block.working].filter(isMcqAnswerLabel);
     const ownAnswer = block.body.findIndex(isMcqAnswerLabel);
     const body = ownAnswer < 0 ? block.body : block.body.slice(0, ownAnswer);
-    const source = [...body, ...(answers.length === 1 ? answers : [])].join("\n");
+    // Number lines travel as the standard drawing (one tick per label).
+    const source = canonicaliseNumberLines([...body, ...(answers.length === 1 ? answers : [])].join("\n"));
     const optionLabels = [...body.join("\n").matchAll(/(?:^|\s)\(?([A-E])[.)](?:\s|$)/gi)];
     const mcq = answers.length === 1 ? parseInlineMcq(source) : null;
     if (mcq) questions.push({ n: questions.length + 1, ...mcq });
