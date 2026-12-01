@@ -471,11 +471,10 @@ const NotebookEditorPage = () => {
   const theme = themeForIndex(notebook.color_index);
 
   return (
-    <main className="h-[100dvh] overflow-hidden text-foreground flex flex-col" style={{ background: "#15132a" }}>
+    <main className="h-[100dvh] overflow-hidden bg-background text-foreground flex flex-col">
       <header
         ref={setHeaderEl}
-        className="shrink-0 z-30 backdrop-blur-md border-b border-foreground/10"
-        style={{ background: "rgba(21,19,42,0.85)" }}
+        className="shrink-0 z-30 bg-background/85 backdrop-blur-md border-b border-foreground/10"
       >
         <div className="mx-auto max-w-7xl px-2 sm:px-4 py-1.5 sm:py-2.5 flex items-center gap-1.5 sm:gap-3 overflow-hidden">
           <Button
