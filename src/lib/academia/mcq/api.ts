@@ -46,7 +46,14 @@ export async function myLessonNotes() {
 export async function previewNote(notebookId: string) {
   const { data, error } = await supabase.from("notebooks").select("id,title,document_json").eq("id", notebookId).single();
   if (error) throw error;
-  return { title: data.title as string, ...extractLessonMcqs(data.document_json) };
+  const found = extractLessonMcqs(data.document_json);
+  // Floating Numbers solutions arranged by AI Edit come along with their questions.
+  const { attachLessonSolutions } = await import("./lessonSolutions");
+  const withSolutions = await attachLessonSolutions(supabase, notebookId, found.questions);
+  return {
+    title: data.title as string, ...found, questions: withSolutions.questions,
+    solutionsAttached: withSolutions.attached, solutionsError: withSolutions.error ?? null,
+  };
 }
 
 export async function savePaper(subjectId: string, notebookId: string, title: string, questions: McqQuestion[]) {

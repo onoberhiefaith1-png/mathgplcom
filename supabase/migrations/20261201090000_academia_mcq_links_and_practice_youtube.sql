@@ -99,6 +99,7 @@ COMMENT ON TABLE public.academia_mcq_links IS
 ALTER TABLE public.academia_activities ADD COLUMN IF NOT EXISTS practice_youtube_url text;
 ALTER TABLE public.academia_activities DROP CONSTRAINT IF EXISTS academia_activities_practice_youtube_url_check;
 ALTER TABLE public.academia_activities ADD CONSTRAINT academia_activities_practice_youtube_url_check
-  CHECK (practice_youtube_url IS NULL OR practice_youtube_url ~ '^https://www\.youtube\.com/embed/[A-Za-z0-9_-]{6,}$');
+  -- A Practice link: a YouTube or Vimeo player address, or a direct https video file.
+  CHECK (practice_youtube_url IS NULL OR practice_youtube_url ~ '^(https://www\.youtube\.com/embed/[A-Za-z0-9_-]{6,}|https://player\.vimeo\.com/video/[0-9]{5,}|https://[^[:space:]]+\.(mp4|webm|ogg|ogv|m4v|mov)([?#][^[:space:]]*)?)$');
 
 NOTIFY pgrst, 'reload schema';

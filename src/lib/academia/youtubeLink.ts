@@ -49,6 +49,47 @@ export function youtubePlayerSrc(embedUrl: string): string {
   return `https://www.youtube.com/embed/${m[1]}?${new URLSearchParams({ autoplay: "0", playsinline: "1", rel: "0", modestbranding: "1" })}`;
 }
 
+// ── Practice link: YouTube, Vimeo, or a direct video file ──────────────────
+const VIMEO_EMBED = /^https:\/\/player\.vimeo\.com\/video\/(\d{5,})$/;
+const VIDEO_FILE = /^https:\/\/[^\s]+\.(?:mp4|webm|ogg|ogv|m4v|mov)(?:[?#][^\s]*)?$/i;
+
+export type PracticeLinkKind = "youtube" | "vimeo" | "file";
+
+/** The address to store for a pasted Practice link, or null when it cannot play here. */
+export function practiceLinkEmbedUrl(input: string | null | undefined): string | null {
+  const yt = youtubeEmbedUrl(input);
+  if (yt) return yt;
+  const raw = (input ?? "").trim();
+  if (!raw) return null;
+  let url: URL;
+  try { url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return null; }
+  if (url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const id = url.pathname.match(/(?:^|\/)(\d{5,})(?:\/|$)/)?.[1];
+    return id ? `https://player.vimeo.com/video/${id}` : null;
+  }
+  const href = url.toString();
+  return VIDEO_FILE.test(href) ? href : null;
+}
+
+export function practiceLinkKind(embed: string | null | undefined): PracticeLinkKind | null {
+  const e = (embed ?? "").trim();
+  if (EMBED.test(e)) return "youtube";
+  if (VIMEO_EMBED.test(e)) return "vimeo";
+  if (VIDEO_FILE.test(e)) return "file";
+  return null;
+}
+
+/** What the player loads for a stored Practice link (no autoplay). */
+export function practicePlayerSrc(embed: string): string {
+  const kind = practiceLinkKind(embed);
+  if (kind === "youtube") return youtubePlayerSrc(embed);
+  if (kind === "vimeo") return `${embed}?${new URLSearchParams({ autoplay: "0", playsinline: "1" })}`;
+  if (kind === "file") return embed;
+  return "";
+}
+
 /** YouTube is a Practice aid: the Practice page offers it, Play never does. */
 export function practiceYoutubeFor(
   activity: { practice_youtube_url?: string | null; practice_video?: unknown } | null | undefined,
@@ -56,7 +97,7 @@ export function practiceYoutubeFor(
 ): string | null {
   if (mode !== "practice") return null;
   const kept = (activity?.practice_video as { youtubeUrl?: string | null } | null | undefined)?.youtubeUrl ?? null;
-  return youtubeEmbedUrl(activity?.practice_youtube_url ?? kept);
+  return practiceLinkEmbedUrl(activity?.practice_youtube_url ?? kept);
 }
 
 /** The saved Practice link, wherever it is kept (column or video settings). */

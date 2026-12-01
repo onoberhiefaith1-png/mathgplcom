@@ -6,6 +6,7 @@
 // deliberately preserved — they become real stacked math downstream.
 
 import { repairMangledMacros } from "@/lib/lessonnotes/macroRepair";
+import { isMcqAnswerLabel } from "../../../supabase/functions/notebook-ai/inlineMcq";
 
 
 const unwrapJson = (s: string): string => {
@@ -70,15 +71,24 @@ const stripMarkdown = (s: string): string => {
   return out;
 };
 
+/** True when a stripped "Answer:" label is really a declared MCQ answer line. */
+const keepsMcqAnswer = (label: string, offset: number, all: string): boolean => {
+  if (!/^\s*answer/i.test(label)) return false;
+  const end = all.indexOf("\n", offset);
+  return isMcqAnswerLabel(all.slice(offset, end < 0 ? undefined : end));
+};
+
 const stripTagsAndPlaceholders = (s: string): string => {
   let out = s;
   out = out.replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(\s[^<>]*)?\/?>/g, "");
   out = out.replace(/\{\{[^{}]*\}\}/g, "");
   out = out.replace(/\[(?:insert|your|add|todo|placeholder|tbd|fill)[^\]\n]*\]/gi, "");
   out = out.replace(/\bTODO\b:?/g, "");
+  // A declared multiple-choice answer ("Answer: C") is content, never an AI
+  // label: stripping it left a bare "C" and the MCQ lost its answer.
   out = out.replace(
     /^[ \t]*(?:Solution|Answer|Problem|Question|Reasoning|Output|Response)\s*:\s*/gim,
-    "",
+    (label: string, offset: number, all: string) => keepsMcqAnswer(label, offset, all) ? label : "",
   );
   out = out.replace(/\b(?:ACTIVE_QUESTION|QUESTION_LOCK|LESSON SO FAR|HIDDEN DRAFT)\b\s*:?\s*/g, "");
   return out;

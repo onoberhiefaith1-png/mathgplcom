@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "reac
 import { useRouterState } from "@tanstack/react-router";
 import { Columns2, X } from "lucide-react";
 import { dockMode, youtubeDock } from "@/lib/academia/youtubeDock";
-import { youtubeAllowedOn, youtubePlayerSrc } from "@/lib/academia/youtubeLink";
+import { practiceLinkKind, practicePlayerSrc, youtubeAllowedOn } from "@/lib/academia/youtubeLink";
 
 type Rect = { top: number; left: number; width: number; height: number };
 
@@ -45,7 +45,8 @@ export default function YouTubeDock() {
   }, [s.slot]);
 
   if (mode === "closed" || !s.src) return null;
-  const src = youtubePlayerSrc(s.src);
+  const src = practicePlayerSrc(s.src);
+  const file = practiceLinkKind(s.src) === "file";
   if (!src) return null;
   const split = mode === "split" && rect;
   const style: React.CSSProperties = split
@@ -67,6 +68,9 @@ export default function YouTubeDock() {
         </div>
       )}
       <div className={split ? "min-h-0 flex-1" : "aspect-video w-full"}>
+        {file ? (
+          <video key={s.src} src={src} controls playsInline preload="metadata" className="h-full w-full bg-black" title={s.title || "Video"} />
+        ) : (
         <iframe
           key={s.src}
           src={src}
@@ -76,6 +80,7 @@ export default function YouTubeDock() {
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
         />
+        )}
       </div>
     </div>
   );

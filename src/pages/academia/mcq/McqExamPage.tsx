@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { goBack } from "@/lib/nav/navEngine";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, RotateCcw, Trophy } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, LayoutGrid, Loader2, RotateCcw, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import McqText from "@/components/academia/mcq/McqText";
@@ -27,6 +27,8 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
   const [mode, setMode] = useState<Mode>({ k: "exam" });
   const [submitting, setSubmitting] = useState(false);
   const [, setSolving] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [numbersOpen, setNumbersOpen] = useState(false);
   const paper = offline?.paper ?? paperQ.data;
   // NB-9: Add-to-MCQ links (online only; the downloaded app has no links).
   const mcqLinks = useMcqLinks(offline ? null : paperId);
@@ -96,13 +98,44 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
   const q = list[Math.min(idx, list.length - 1)];
   const st = statusOf(q, answers);
 
+  // NB-9: while a linked activity is open the numbers fold behind an icon, so
+  // the Practice / Play region gets the real width. The icon opens them as a drawer.
+  const numbersFolded = activityOpen;
+  const pickNumber = (i: number) => { setSolving(false); setIdx(i); setNumbersOpen(false); };
+  const numbersPanel = (
+    <>
+          <p className="mb-3 text-sm font-semibold">{reviewing ? "Questions" : `${Object.keys(answers).length} of ${qs.length} answered`}</p>
+          <div className="grid grid-cols-6 gap-1.5 lg:grid-cols-5">
+            {list.map((x, i) => {
+              const s = statusOf(x, answers);
+              const fill = reviewing ? (s === "correct" ? "bg-success text-success-foreground" : s === "incorrect" ? "bg-destructive text-destructive-foreground" : "bg-muted")
+                : answers[x.n] ? "bg-primary text-primary-foreground" : "bg-muted";
+              return (
+                <button key={x.n} type="button" onClick={() => pickNumber(i)}
+                  className={`h-9 rounded-lg text-xs font-semibold ${fill} ${i === idx ? "ring-2 ring-primary ring-offset-2 ring-offset-card" : ""}`}>{x.n}</button>
+              );
+            })}
+          </div>
+          {!reviewing && <Button variant="outline" onClick={submit} disabled={submitting} className="mt-4 w-full">Submit paper</Button>}
+    </>
+  );
+
   return (
     <Shell>{header}
-      <div className="grid gap-4 lg:grid-cols-[1fr_15rem]">
+      <div className={`grid gap-4 ${numbersFolded ? "" : "lg:grid-cols-[1fr_15rem]"}`}>
         <section className="rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-7">
           <div className="mb-4 flex items-center justify-between gap-2 text-sm">
             <span className="font-semibold text-primary">Question {q.n}{!reviewing && ` of ${qs.length}`}</span>
-            {reviewing && <span className="text-muted-foreground">{idx + 1} of {list.length} {mode.group}</span>}
+            <span className="flex items-center gap-2">
+              {reviewing && <span className="text-muted-foreground">{idx + 1} of {list.length} {mode.group}</span>}
+              {numbersFolded && (
+                <button type="button" onClick={() => setNumbersOpen(true)} data-testid="mcq-numbers-toggle"
+                  aria-label="Show question numbers" title="Question numbers"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-background px-3 text-xs font-semibold hover:border-primary/60">
+                  <LayoutGrid className="h-4 w-4" /> {Object.keys(answers).length}/{qs.length}
+                </button>
+              )}
+            </span>
           </div>
           <div className="text-lg font-medium leading-relaxed"><McqText text={q.text} k={`q${q.n}`} /></div>
           {!reviewing && (
@@ -110,6 +143,7 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
               question={q}
               link={mcqLinks.linkFor(q.n)}
               activity={mcqLinks.activityFor(mcqLinks.linkFor(q.n))}
+              onActivityOpenChange={setActivityOpen}
             />
           )}
           <div className="mt-5 space-y-2.5">
@@ -144,22 +178,23 @@ export default function McqExamPage({ offline, tracking }: { tracking?: {onQuest
             )}
           </div>
         </section>
-        <aside className="rounded-3xl border border-border bg-card p-4 shadow-sm">
-          <p className="mb-3 text-sm font-semibold">{reviewing ? "Questions" : `${Object.keys(answers).length} of ${qs.length} answered`}</p>
-          <div className="grid grid-cols-6 gap-1.5 lg:grid-cols-5">
-            {list.map((x, i) => {
-              const s = statusOf(x, answers);
-              const fill = reviewing ? (s === "correct" ? "bg-success text-success-foreground" : s === "incorrect" ? "bg-destructive text-destructive-foreground" : "bg-muted")
-                : answers[x.n] ? "bg-primary text-primary-foreground" : "bg-muted";
-              return (
-                <button key={x.n} type="button" onClick={() => { setSolving(false); setIdx(i); }}
-                  className={`h-9 rounded-lg text-xs font-semibold ${fill} ${i === idx ? "ring-2 ring-primary ring-offset-2 ring-offset-card" : ""}`}>{x.n}</button>
-              );
-            })}
-          </div>
-          {!reviewing && <Button variant="outline" onClick={submit} disabled={submitting} className="mt-4 w-full">Submit paper</Button>}
-        </aside>
+        {!numbersFolded && (
+          <aside className="rounded-3xl border border-border bg-card p-4 shadow-sm" data-testid="mcq-numbers-panel">
+            {numbersPanel}
+          </aside>
+        )}
       </div>
+      {numbersFolded && numbersOpen && (
+        <div className="fixed inset-0 z-[130] flex justify-end bg-black/30" onClick={() => setNumbersOpen(false)} data-testid="mcq-numbers-drawer">
+          <aside className="h-full w-[17rem] max-w-[85vw] overflow-y-auto border-l border-border bg-card p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex justify-end">
+              <button type="button" onClick={() => setNumbersOpen(false)} aria-label="Hide question numbers"
+                className="grid h-8 w-8 place-items-center rounded-full border border-border hover:border-primary/60"><X className="h-4 w-4" /></button>
+            </div>
+            {numbersPanel}
+          </aside>
+        </div>
+      )}
     </Shell>
   );
 }

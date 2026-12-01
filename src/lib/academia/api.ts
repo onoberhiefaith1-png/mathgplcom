@@ -606,9 +606,9 @@ export async function saveActivityVideo(
  * is kept on the Practice video settings (practice_video.youtubeUrl).
  */
 export async function saveActivityYoutube(activityId: string, url: string | null) {
-  const { youtubeEmbedUrl } = await import("@/lib/academia/youtubeLink");
-  const embed = url == null || !url.trim() ? null : youtubeEmbedUrl(url);
-  if (url && url.trim() && !embed) throw new Error("That is not a YouTube video link.");
+  const { practiceLinkEmbedUrl } = await import("@/lib/academia/youtubeLink");
+  const embed = url == null || !url.trim() ? null : practiceLinkEmbedUrl(url);
+  if (url && url.trim() && !embed) throw new Error("That link can't be played here. Use a YouTube or Vimeo link, or a direct video file (.mp4).");
   const { data, error } = await db.from("academia_activities").update({ practice_youtube_url: embed }).eq("id", activityId).select("id");
   if (!error) {
     if (!Array.isArray(data) || !data.length) throw new Error("You can only change activities you created.");

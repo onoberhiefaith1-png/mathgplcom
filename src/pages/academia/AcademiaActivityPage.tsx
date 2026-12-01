@@ -12,10 +12,12 @@ import AcademiaTopBar from "@/components/academia/AcademiaTopBar";
 import AddQuestionGameButton from "@/components/academia/AddQuestionGameButton";
 import TierSwitcher from "@/components/academia/TierSwitcher";
 import { normalizeTier } from "@/lib/academia/tiers";
-import { enterActivity, loadActivity, startAttempt } from "@/lib/academia/api";
+import { academiaIdOfClass, enterActivity, loadActivity, loadSessionContext, startAttempt } from "@/lib/academia/api";
 import QuestionCardFace from "@/components/academia/QuestionCardFace";
 import type { QuestionDesign } from "@/lib/academia/questionDesign.functions";
 import { useMcqEmbed } from "@/lib/academia/mcq/embed";
+import ActivityVideoChoices from "@/components/academia/ActivityVideoChoices";
+import { loadMcqLinkAccess } from "@/lib/academia/mcq/links";
 
 const AcademiaActivityPage = () => {
   const { activityId } = useParams<{ activityId: string }>();
@@ -25,6 +27,18 @@ const AcademiaActivityPage = () => {
   const mcqEmbed = useMcqEmbed();
   const q = useQuery({ queryKey: ["academia-activity", activityId], enabled: !!activityId, queryFn: () => loadActivity(activityId!) });
   const a = q.data;
+  // The activity's own editor: its creator or a school admin adds the Practice video here.
+  const editQ = useQuery({
+    queryKey: ["academia-activity-edit", activityId],
+    enabled: !!activityId && !!a && !mcqEmbed && a.kind === "question",
+    queryFn: async () => {
+      const access = await loadMcqLinkAccess(activityId!);
+      if (!access.canAdd) return { canEdit: false, academiaId: null as string | null };
+      const ctx = await loadSessionContext(a!.session_id).catch(() => null);
+      const classId = (ctx as { klass?: { id?: string } | null } | null)?.klass?.id;
+      return { canEdit: true, academiaId: classId ? await academiaIdOfClass(classId) : null };
+    },
+  });
   const isAdventure = a?.kind === "adventure";
   const direct = !!a?.assessment_id || isAdventure;
   const hasPlay = !!a?.game_id;
@@ -132,6 +146,11 @@ const AcademiaActivityPage = () => {
                 </button>
               )}
             </div>
+            {editQ.data?.canEdit && (
+              <div className="mt-6 max-w-md">
+                <ActivityVideoChoices activity={a} academiaId={editQ.data.academiaId} onChanged={() => void q.refetch()} />
+              </div>
+            )}
           </>
         )}
       </div>

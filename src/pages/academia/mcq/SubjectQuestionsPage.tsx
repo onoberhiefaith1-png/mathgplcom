@@ -129,9 +129,17 @@ function AddPaperDialog({ subjectId, onClose, onSaved }: { subjectId: string; on
               className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold" />
             <div className="flex flex-wrap gap-2 text-sm">
               <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-3 py-1 font-medium text-success"><CheckCircle2 className="h-4 w-4" /> {pv.questions.length} multiple-choice questions found</span>
+              <span className="rounded-full bg-primary/10 px-3 py-1 font-medium text-primary" data-testid="mcq-preview-solutions">
+                {pv.solutionsAttached} with floating solutions
+              </span>
               {pv.skippedWorked > 0 && <span className="rounded-full bg-muted px-3 py-1 text-muted-foreground">{pv.skippedWorked} worked questions left in the lesson note</span>}
               {pv.issues.length > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-3 py-1 font-medium text-warning"><AlertTriangle className="h-4 w-4" /> {pv.issues.length} to check</span>}
             </div>
+            {pv.solutionsError && (
+              <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
+                The questions are ready, but their floating solutions could not be read right now ({pv.solutionsError}). You can save now and link solutions from the lesson note later.
+              </p>
+            )}
             {pv.issues.length > 0 && (
               <ul className="space-y-1 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
                 {pv.issues.map((i, k) => <li key={k}>Question {i.n} {i.message}</li>)}
@@ -140,7 +148,7 @@ function AddPaperDialog({ subjectId, onClose, onSaved }: { subjectId: string; on
             <ol className="max-h-72 space-y-3 overflow-y-auto rounded-xl border border-border bg-card p-3 text-sm">
               {ranged.map((q) => (
                 <li key={q.n}>
-                  <p className="font-semibold">{q.n}. <McqText text={q.text} k={`pv${q.n}`} /></p>
+                  <p className="font-semibold">{q.n}. <McqText text={q.text} k={`pv${q.n}`} />{q.solution ? <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">solution</span> : null}</p>
                   <div className="mt-1 grid grid-cols-2 gap-x-4 text-muted-foreground">
                     {q.options.map((o) => <span key={o.label} className={o.label === q.answer ? "font-semibold text-primary" : ""}>{o.label}. <McqText text={o.text} k={`pv${q.n}${o.label}`} /></span>)}
                   </div>
