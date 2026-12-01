@@ -108,13 +108,10 @@ const Index = () => {
       <AcademyTopBar />
       {/*
         The building stays exactly as it is — the artwork, rotation and slots are
-        untouched. Clicking a designated building area now walks the visitor into
-        the one shared Academy world instead of jumping straight to a subject.
+        untouched. It is scenery only: a click or tap on it does nothing. The
+        "Enter the Academy" button below is the one way into the building.
       */}
-      <RotatingAdventureScene
-        {...scene}
-        routeFor={() => (signedOut ? LOGIN_BACK_TO_APP : "/academy")}
-      />
+      <RotatingAdventureScene {...scene} interactive={false} />
 
       {/* Everything except the dashboard door lives at the top of the screen. */}
       <div className="fixed left-4 top-4 z-50 flex flex-col items-start gap-2 sm:left-6 sm:top-6">
@@ -141,8 +138,10 @@ const Index = () => {
           </div>
         )}
         {!signedOut && resolved.canChange && <HomepageSettingsButton />}
-        {/* Same door for every account type — one shared Academy world. */}
+        {/* Same door for every account type — one shared Academy world, and
+            the only control that opens the building. */}
         <Link
+          data-testid="open-building"
           to={signedOut ? LOGIN_BACK_TO_APP : "/academy"}
           aria-label="Enter the Academy"
           className="hub-chrome inline-flex min-h-[44px] items-center gap-2 rounded-full border border-sky-300/60 bg-background/80 px-5 py-2 text-sm font-semibold text-sky-200 shadow-[0_0_28px_hsl(205_90%_60%/0.35)] backdrop-blur transition hover:bg-sky-500/25"
