@@ -16,14 +16,14 @@ const builder = (
 });
 
 export const MATH_BUILDERS = [
+  builder("verticalAddition", "Vertical addition", "builderVertical"),
+  builder("verticalSubtraction", "Vertical subtraction", "builderVertical"),
+  builder("verticalMultiplication", "Vertical multiplication", "builderVertical"),
   builder("baseConversion", "Number-base conversion", "baseConversion"),
   builder("lcmLadder", "LCM division ladder", "divisionLadder", { cols: 2 }),
   builder("hcfLadder", "HCF division ladder", "divisionLadder", { cols: 2 }),
   builder("primeLadder", "Prime factorisation ladder", "divisionLadder"),
   builder("longDivision", "Long division", "longDivision"),
-  builder("verticalAddition", "Vertical addition", "builderVertical"),
-  builder("verticalSubtraction", "Vertical subtraction", "builderVertical"),
-  builder("verticalMultiplication", "Vertical multiplication", "builderVertical"),
   builder("baseAddition", "Number-base addition", "builderVertical", { radix: 2 }),
   builder("baseSubtraction", "Number-base subtraction", "builderVertical", { radix: 2 }),
   builder("baseMultiplication", "Number-base multiplication", "builderVertical", { radix: 2 }),

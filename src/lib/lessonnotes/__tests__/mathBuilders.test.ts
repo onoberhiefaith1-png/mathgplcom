@@ -124,6 +124,20 @@ describe("Math Builders", () => {
     expect(decimal.cells.at(-1)).toEqual(["", "9", "1", "5"]);
   });
 
+  it("uses the same vertical builder in different bases and grades entries in the selected base", () => {
+    const input = '[[tool:mathBuilder kind="verticalAddition" first="1011" second="110" base="2"]]';
+    const grid = gridFromObject(objectFromExample(input))!;
+    expect(grid.structureAttrs?.radix).toBe(2);
+    expect(grid.cells.at(-1)).toEqual(["1", "0", "0", "0", "1"]);
+    expect(isCellCorrect({ grid } as TableGroup, { "3:0": "001" }, "3:0")).toBe(true);
+    expect(isCellCorrect({ grid } as TableGroup, { "3:0": "2-1" }, "3:0")).toBe(false);
+
+    const subtract = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalSubtraction" first="100" second="2" base="3"]]'))!;
+    expect(subtract.cells.at(-1)).toEqual(["", "2", "1"]);
+    const multiply = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalMultiplication" first="11" second="10" base="2"]]'))!;
+    expect(multiply.cells.at(-1)).toEqual(["1", "1", "0"]);
+  });
+
   it("marks the chosen base and preserves multiplication offsets, including zero rows", () => {
     const multiplication = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalMultiplication" first="36" second="204"]]'))!;
     expect(multiplication.cells.slice(2)).toEqual([

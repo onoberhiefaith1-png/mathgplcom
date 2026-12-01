@@ -19,6 +19,9 @@ export const verticalOperation = (id: string, requested?: string): Operation | n
   return null;
 };
 
+export const verticalRadix = (id: string, requested?: unknown): number =>
+  id === "decimalArithmetic" ? 10 : Number(requested ?? (id.startsWith("base") ? 2 : 10));
+
 export const verticalSymbol = (op: Operation) => op === "add" ? "+" : op === "subtract" ? "−" : "×";
 
 export function defaultWorking(op: Operation, width = 4): WorkingRow[] {
@@ -35,8 +38,7 @@ export function defaultWorking(op: Operation, width = 4): WorkingRow[] {
 export function verticalWorking(id: string, params: Record<string, string>) {
   const op = verticalOperation(id, params.operation ?? "add");
   const isDecimal = id === "decimalArithmetic";
-  const isBase = id.startsWith("base");
-  const radix = isBase ? Number(params.base) : 10;
+  const radix = verticalRadix(id, params.base);
   if (!op || !Number.isInteger(radix) || radix < 2 || radix > 36) return null;
   const first = (params.first ?? "").trim().toUpperCase();
   const second = (params.second ?? "").trim().toUpperCase();

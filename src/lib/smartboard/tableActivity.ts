@@ -169,8 +169,8 @@ export const isCellCorrect = (
   if (!given) return false;
   if (!expected) return true; // blank teacher cell — any answer accepted
   const attrs = group.grid.structureAttrs;
-  if (/^base(?:Addition|Subtraction|Multiplication)$/.test(String(attrs?.mathBuilder ?? ""))) {
-    const radix = Number(attrs?.radix);
+  const radix = Number(attrs?.radix);
+  if (group.grid.structureId === "buildervertical" && Number.isInteger(radix) && radix >= 2 && radix <= 36 && radix !== 10) {
     const isNumeral = (value: string): boolean => /^[0-9a-z]+$/i.test(value) &&
       [...value].every((symbol) => parseInt(symbol, 36) < radix);
     const canonical = (value: string) => value.toUpperCase().replace(/^0+(?=.)/, "");

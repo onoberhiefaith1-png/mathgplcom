@@ -4,6 +4,8 @@ import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { VerticalWorkingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/VerticalWorkingBuilder";
+import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
 import { StructureStage } from "@/components/structures/StructureStage";
 import { insertAsset } from "@/lib/lessonnotes/assets/insert";
 import { mathBuilderById } from "@/lib/lessonnotes/assets/mathBuilders";
@@ -96,6 +98,43 @@ it("renders a decimal layout and a pie without exposing unset answers", async ()
     expect(host.querySelectorAll("svg path")).toHaveLength(1);
     expect(host.textContent).toContain("Total 180° of 360°");
     expect(host.querySelector<HTMLButtonElement>('button[data-sb-cell="1:0"]')?.textContent).toBe("□");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("draws the selected base's headings and static numeral subscripts on the board", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const headings = () => [...host.querySelectorAll("[data-place-value]")].map((node) => node.getAttribute("data-place-value"));
+  try {
+    const solution = verticalWorking("verticalAddition", { first: "1011", second: "110", base: "2" })!;
+    const cells = solution.rows.map((row) => row.role === "Result" ? row.values.map(() => "") : row.values);
+    await act(async () => root.render(<StructureStage
+      structureId="buildervertical" structureAttrs={{ mathBuilder: "verticalAddition", ...solution }} cells={cells} editable
+    />));
+    expect(headings()).toEqual(["16", "8", "4", "2", "1"]);
+    const target = host.querySelector('button[data-sb-cell="3:4"]');
+    expect(target?.textContent).toBe("");
+    expect(target?.parentElement?.parentElement?.parentElement?.querySelector("sub")?.textContent).toBe("2");
+
+    const onChange = vi.fn();
+    await act(async () => root.render(<VerticalWorkingBuilder
+      attrs={{ mathBuilder: "verticalSubtraction" }} selected onChange={onChange} />));
+    expect(headings()).toEqual(["1000", "100", "10", "1"]);
+    expect(host.textContent).toContain("Hundreds");
+    expect(host.querySelectorAll("sub")).toHaveLength(0);
+    const select = host.querySelector("select")!;
+    await act(async () => {
+      select.value = "3";
+      select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith({ radix: 3 });
+    await act(async () => root.render(<VerticalWorkingBuilder
+      attrs={{ mathBuilder: "verticalSubtraction", radix: 3 }} selected onChange={onChange} />));
+    expect(headings()).toEqual(["27", "9", "3", "1"]);
   } finally {
     await act(async () => root.unmount());
     host.remove();
