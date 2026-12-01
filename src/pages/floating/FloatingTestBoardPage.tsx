@@ -170,7 +170,8 @@ const FloatingTestBoardPage = () => {
       {/* No View Only / Edit controls: this is the teacher testing the question
           themselves, not a visit to a real student's workspace. */}
       <div className="pointer-events-none fixed bottom-6 left-1/2 z-[80] -translate-x-1/2">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-background/90 px-3 py-2 shadow-lg backdrop-blur">
+        {/* The Sensor D-pad rises above this bar, never behind it. */}
+        <div data-sensor-dpad-avoid className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-background/90 px-3 py-2 shadow-lg backdrop-blur">
           <button
             type="button"
             onClick={() => navigate(backTo)}

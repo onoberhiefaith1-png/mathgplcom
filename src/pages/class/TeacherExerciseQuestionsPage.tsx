@@ -374,7 +374,7 @@ const TeacherExerciseQuestionsPage = () => {
         </div>
 
         <div className="pointer-events-none fixed bottom-6 left-1/2 z-[80] -translate-x-1/2">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-background/90 px-3 py-2 shadow-lg backdrop-blur">
+          <div data-sensor-dpad-avoid className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-background/90 px-3 py-2 shadow-lg backdrop-blur">
             <button
               type="button"
               onClick={backToList}

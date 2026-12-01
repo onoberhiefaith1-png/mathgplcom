@@ -68,6 +68,22 @@ const SENSOR_IDLE_MS = 50_000;
 // Half-width/height of the invisible activity hot-zone centred on the pad.
 const HOT_ZONE_HALF = 140;
 const DRAG_KEY = "sb.sensorDPad.offset";
+/** Page bars the pad must never sit behind (e.g. the test view's
+ *  "Viewing: Test · Evaluation · Exit test" bar) carry this attribute. */
+export const SENSOR_AVOID_ATTR = "data-sensor-dpad-avoid";
+const AVOID_GAP = 8;
+
+/** How far (px) the pad must rise so its bottom clears every avoid bar it
+ *  would otherwise overlap. `pad` is the pad's rect WITHOUT any lift. */
+export function liftAbove(pad: { left: number; right: number; top: number; bottom: number }, bars: Array<{ left: number; right: number; top: number; bottom: number }>): number {
+  let lift = 0;
+  for (const bar of bars) {
+    const sideBySide = pad.right <= bar.left || pad.left >= bar.right;
+    if (sideBySide || pad.top >= bar.bottom) continue;
+    lift = Math.max(lift, pad.bottom - (bar.top - AVOID_GAP));
+  }
+  return Math.max(0, Math.round(lift));
+}
 
 export const SensorDPad = ({
   inline = false,
@@ -92,6 +108,36 @@ export const SensorDPad = ({
   // under one thumb on a phone. Persisted for the session.
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragRef = useRef<{ startX: number; startY: number; ox: number; oy: number } | null>(null);
+  // Extra rise that keeps the pad fully above a page bar (NB-18). Measured,
+  // so it holds at every screen size, zoom and after the pad is dragged.
+  const [lift, setLift] = useState(0);
+  const liftRef = useRef(0);
+  useEffect(() => {
+    if (inline) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const el = wrapRef.current;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const base = { left: r.left, right: r.right, top: r.top + liftRef.current, bottom: r.bottom + liftRef.current };
+        const bars = [...document.querySelectorAll(`[${SENSOR_AVOID_ATTR}]`)].map((b) => b.getBoundingClientRect()).filter((b) => b.width && b.height);
+        const next = liftAbove(base, bars);
+        if (next !== liftRef.current) { liftRef.current = next; setLift(next); }
+      });
+    };
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (ro) {
+      if (wrapRef.current) ro.observe(wrapRef.current);
+      document.querySelectorAll(`[${SENSOR_AVOID_ATTR}]`).forEach((b) => ro.observe(b));
+      if (sbRoot) ro.observe(sbRoot);
+    }
+    window.addEventListener("resize", measure);
+    const late = window.setTimeout(measure, 400); // the page bar may mount after the board
+    return () => { cancelAnimationFrame(frame); ro?.disconnect(); window.removeEventListener("resize", measure); window.clearTimeout(late); };
+  }, [inline, sbRoot, offset.x, offset.y, bottomPx, touchLayout]);
 
   useEffect(() => {
     try {
@@ -258,11 +304,12 @@ export const SensorDPad = ({
       data-sb-sensor-dpad
       data-game-style={gameStyle || undefined}
       aria-label="Sensor controller"
+      data-sensor-dpad-lift={lift || undefined}
       className="absolute z-40"
       style={{
         ...(touchLayout
-          ? { right: 8, top: "50%", transform: `translateY(-50%) translate(${offset.x}px, ${offset.y}px)` }
-          : { left: "50%", bottom: bottomPx, transform: `translateX(-50%) translate(${offset.x}px, ${offset.y}px)` }),
+          ? { right: 8, top: "50%", transform: `translateY(-50%) translate(${offset.x}px, ${offset.y - lift}px)` }
+          : { left: "50%", bottom: bottomPx, transform: `translateX(-50%) translate(${offset.x}px, ${offset.y - lift}px)` }),
         userSelect: "none",
         pointerEvents: visible ? "auto" : "none",
         opacity: visible ? 1 : 0,
