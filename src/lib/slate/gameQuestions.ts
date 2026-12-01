@@ -47,9 +47,11 @@ const questionTextFor = async (subsectionId: string): Promise<string> => {
     .select("content_ascii, kind, order_index")
     .eq("subsection_id", subsectionId)
     .eq("kind", "problem")
-    .order("order_index", { ascending: true })
-    .limit(1);
-  return ((data?.[0] as { content_ascii?: string } | undefined)?.content_ascii ?? "").trim();
+    .order("order_index", { ascending: true });
+  // First NON-EMPTY problem block: an empty leading block used to give the
+  // Game an empty question scroll while Practice showed the question.
+  const rows = (data ?? []) as { content_ascii?: string | null }[];
+  return (rows.map((row) => String(row.content_ascii ?? "").trim()).find(Boolean) ?? "");
 };
 
 /**

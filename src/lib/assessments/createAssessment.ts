@@ -148,10 +148,13 @@ export async function compileSectionQuestions(sectionId: string, subsectionId?: 
     .select("id, section_id, subsection_id, kind, content_ascii, content_json, order_index")
     .in("subsection_id", subIds);
   if (blocksError) throw blocksError;
+  // The question text is the FIRST non-empty problem block in note order —
+  // the same rule the Game uses, so Practice and Play show the same question.
   const problemBySub = new Map<string, string>();
-  for (const b of blocks ?? []) {
-    if ((b as any).kind === "problem" && (b as any).subsection_id) {
-      problemBySub.set((b as any).subsection_id, String((b as any).content_ascii ?? ""));
+  for (const b of [...(blocks ?? [])].sort((x: any, y: any) => Number(x.order_index ?? 0) - Number(y.order_index ?? 0))) {
+    const text = String((b as any).content_ascii ?? "");
+    if ((b as any).kind === "problem" && (b as any).subsection_id && text.trim() && !problemBySub.has((b as any).subsection_id)) {
+      problemBySub.set((b as any).subsection_id, text);
     }
   }
 

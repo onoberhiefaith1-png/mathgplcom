@@ -38,6 +38,7 @@ function deps(boards: { subsectionId: string }[]): PrepareQuestionDeps & {
 
 describe("Play's not-ready check", () => {
   it("reproduces the game screen when a link has no compiled board", () => {
+    expect(boardsForActivity([{ subsectionId: "other" }], null)).toEqual([]);
     // Add Game used to save only the game id. Play then shows the game name
     // and "This question is not ready in the Game yet."
     expect(boardsForActivity([], "sums")).toEqual([]);

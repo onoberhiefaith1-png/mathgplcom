@@ -15,8 +15,64 @@ export function boardsForActivity<T extends { subsectionId: string }>(
   boards: readonly T[],
   subsectionId: string | null | undefined,
 ): T[] {
-  if (!subsectionId) return boards.slice(0, 1);
+  // No question named → nothing to play. Taking "the first board" used to
+  // open ANOTHER question of the same class + Game (e.g. "y = 3x²" instead of
+  // the card's own question) whenever the card could not be read.
+  if (!subsectionId) return [];
   return boards.filter((board) => board.subsectionId === subsectionId);
+}
+
+export const CARD_NOT_READ =
+  "This question could not be opened in Play right now. Please try again in a moment.";
+
+/** Which question an Academia card plays. Never guesses. */
+export type CardQuestionDeps = {
+  /** The card row (throws on a read error, null when not visible). */
+  loadCard: (activityId: string) => Promise<{ subsection_id?: string | null; assessment_id?: string | null } | null>;
+  /** The learner's entry to the card (security-definer; works for students). */
+  enter: (activityId: string) => Promise<{ assessment_id?: string | null } | null>;
+  /** The question ids of the card's own Practice copy. */
+  practiceQuestionIds: (assessmentId: string) => Promise<string[]>;
+};
+
+export async function resolveCardSubsection(activityId: string, deps: CardQuestionDeps): Promise<string> {
+  let card: { subsection_id?: string | null; assessment_id?: string | null } | null = null;
+  try { card = await deps.loadCard(activityId); } catch { card = null; }
+  if (card?.subsection_id) return card.subsection_id;
+  // The card itself could not be read: its Practice copy names the question.
+  let assessmentId = card?.assessment_id ?? null;
+  if (!assessmentId) {
+    try { assessmentId = (await deps.enter(activityId))?.assessment_id ?? null; } catch { assessmentId = null; }
+  }
+  if (assessmentId) {
+    try {
+      const ids = await deps.practiceQuestionIds(assessmentId);
+      if (ids.length === 1 && ids[0]) return ids[0];
+    } catch { /* fall through to the clear error */ }
+  }
+  throw new Error(CARD_NOT_READ);
+}
+
+/** Live wiring of resolveCardSubsection. */
+export function liveCardSubsection(activityId: string): Promise<string> {
+  return resolveCardSubsection(activityId, {
+    loadCard: async (id) => {
+      const { data, error } = await db.from("academia_activities").select("subsection_id, assessment_id").eq("id", id).maybeSingle();
+      if (error) throw new Error(error.message);
+      return data as { subsection_id?: string | null; assessment_id?: string | null } | null;
+    },
+    enter: async (id) => {
+      const { data, error } = await db.rpc("academia_enter_activity", { _activity: id });
+      if (error) throw new Error(error.message);
+      return data as { assessment_id?: string | null } | null;
+    },
+    practiceQuestionIds: async (assessmentId) => {
+      const { data, error } = await db.from("assessments").select("questions").eq("id", assessmentId).maybeSingle();
+      if (error) throw new Error(error.message);
+      const questions = ((data as { questions?: { id?: string }[] | null } | null)?.questions ?? []);
+      return questions.map((q) => String(q?.id ?? "")).filter(Boolean);
+    },
+  });
 }
 
 export type PlayActivity = {

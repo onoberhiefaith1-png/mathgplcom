@@ -27,7 +27,7 @@ import {
   type GameAssignment,
   type GameClassOption,
 } from "@/lib/slate/gameAssignments";
-import { ensureGameBoards, loadGameBoards, type GameQuestionBoard } from "@/lib/slate/gameBoard";
+import { ensureGameBoards, loadGameBoards, unplayableMessage, unplayableReasonFor, type GameQuestionBoard } from "@/lib/slate/gameBoard";
 import { ensureTestClass } from "@/lib/floating/testBoard";
 import { patternLengthOf } from "@/lib/slate/pattern";
 import {
@@ -283,12 +283,19 @@ const GamePlayPage = ({ guest = null }: {
             isOwner
               ? ensureGameBoards({ gameId, classId: requestedClassId })
               : loadGameBoards({ gameId, classId: requestedClassId }),
-            loadActivity(academiaActivity).catch(() => null),
+            // The card's own question — never "the first board" when the
+            // card cannot be read (that opened another question).
+            import("@/lib/academia/prepareQuestionGame").then((m) => m.liveCardSubsection(academiaActivity)).catch((e: Error) => e),
           ]);
           if (cancelled) return;
+          if (card instanceof Error) {
+            setBoards([]);
+            setError(card.message);
+            return;
+          }
           // Academia: one card = one question. No Levels — only this question.
-          const wanted = card?.subsection_id ?? null;
-          const built = wanted ? all.filter((b) => b.subsectionId === wanted) : all.slice(0, 1);
+          const wanted = card;
+          const built = all.filter((b) => b.subsectionId === wanted);
           setClassChoices([]);
           setTestMode(false);
           setClassId(requestedClassId);
@@ -296,7 +303,9 @@ const GamePlayPage = ({ guest = null }: {
           setAssignmentId(isOwner ? null : own?.id ?? null);
           setBoards(built);
           if (built.length === 0) {
-            setError("This question is not ready in the Game yet. Ask the teacher to assign it again.");
+            // Say exactly why instead of opening a broken game.
+            const reason = unplayableReasonFor(wanted);
+            setError(reason ? unplayableMessage(reason) : "This question is not ready in the Game yet. Ask the teacher to assign it again.");
           }
         } else if (isOwner) {
           const byClass = await loadGameAssignmentState(gameId);
