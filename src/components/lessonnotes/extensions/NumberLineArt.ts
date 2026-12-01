@@ -65,13 +65,17 @@ export function numberLineArtRanges(doc: PMNode): Range[] {
   return out;
 }
 
-function build(state: EditorState): DecorationSet {
+/** `editable` false (a read-only reader: MCQ options and stems, student
+ *  lesson notes) never reveals the source text. A read-only document still
+ *  has a selection — at its start — which sat inside a number line that
+ *  opens the document and drew its text form above the drawing (NB-21). */
+export function buildNumberLineDecorations(state: EditorState, editable: boolean): DecorationSet {
   const { doc, selection } = state;
   const decos: Decoration[] = [];
   for (const range of numberLineArtRanges(doc)) {
     // While the caret is inside, the source text stays visible (monospace)
     // so it can be edited; the drawing below always shows the result.
-    const editing = selection.from < range.to && selection.to > range.from;
+    const editing = editable && selection.from < range.to && selection.to > range.from;
     decos.push(Decoration.widget(range.source, (view) => {
       const el = document.createElement("div");
       el.className = "lesson-number-line";
@@ -108,13 +112,25 @@ function build(state: EditorState): DecorationSet {
 export const NumberLineArt = Extension.create({
   name: "numberLineArt",
   addProseMirrorPlugins() {
+    const editor = this.editor;
+    // Read-only drawings depend on the document alone (documents are immutable).
+    const readOnly = new WeakMap<PMNode, DecorationSet>();
     return [new Plugin<DecorationSet>({
       key: KEY,
       state: {
-        init: (_, state) => build(state),
-        apply: (tr, old, _prev, state) => (tr.docChanged || tr.selectionSet ? build(state) : old),
+        init: (_, state) => buildNumberLineDecorations(state, true),
+        apply: (tr, old, _prev, state) => (tr.docChanged || tr.selectionSet ? buildNumberLineDecorations(state, true) : old),
       },
-      props: { decorations(state) { return KEY.getState(state); } },
+      props: {
+        decorations(state) {
+          let editable = editor?.options?.editable !== false;
+          try { editable = editable && editor.isEditable !== false; } catch { /* view not mounted yet */ }
+          if (editable) return KEY.getState(state);
+          let set = readOnly.get(state.doc);
+          if (!set) { set = buildNumberLineDecorations(state, false); readOnly.set(state.doc, set); }
+          return set;
+        },
+      },
     })];
   },
 });
