@@ -13,6 +13,7 @@ import type { TableGrid, TableOrientation } from "@/lib/floating/tableGrid";
 import { AxisPicker, GraphScoreFields } from "@/components/lessonnotes/math-tools/TableGraphControls";
 import { normalizeGraphAxes, normalizeGraphScore, type GraphAxes, type GraphScore } from "@/lib/lessonnotes/tableGraph";
 import { cellKey, subcellExpr } from "@/lib/floating/tableGrid";
+import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
 import { StructureStage, canRenderStructure } from "@/components/structures/StructureStage";
 import { renderMathInline } from "@/lib/notebook/mathRender";
 import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView";
@@ -281,9 +282,11 @@ const TableWorkspace = ({
               if (!pick.length) return null;
               return (
                 <div key={`sr-${r}`} className="flex flex-wrap items-center gap-1.5">
+                  {!isNumberBaseAddition(grid.structureAttrs) && (
                   <span className="w-14 shrink-0 text-[11px] text-foreground/50 tabular-nums">
                     Row {r + 1}
                   </span>
+                  )}
                   {pick.map(({ v, k }) => (
                     <button
                       key={k}

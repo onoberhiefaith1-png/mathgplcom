@@ -120,7 +120,7 @@ it("draws the selected base's headings and static numeral subscripts on the boar
     expect(headings()).toEqual(["16", "8", "4", "2", "1"]);
     const target = host.querySelector('button[data-sb-cell="3:4"]');
     expect(target?.textContent).toBe("");
-    expect(target?.parentElement?.parentElement?.parentElement?.querySelector("sub")?.textContent).toBe("2");
+    expect(target?.closest("[data-working-row]")?.querySelector("[data-base-label]")?.textContent).toBe("2");
 
     const onChange = vi.fn();
     await act(async () => root.render(<VerticalWorkingBuilder
@@ -181,6 +181,63 @@ it("lets a student choose the endpoint of a mapping arrow without drawing the ex
     const destination = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "2")!;
     await act(async () => destination.click());
     expect(onCellChange).toHaveBeenCalledExactlyOnceWith("0:0", "2");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("NB-22: number-base addition keeps the base on each number's last-digit baseline and marks the carry row", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    const solution = verticalWorking("baseAddition", { first: "1011", second: "110", base: "2" })!;
+    await act(async () => root.render(<VerticalWorkingBuilder
+      attrs={{ mathBuilder: "baseAddition", ...solution }} onChange={() => {}} />));
+
+    const carry = host.querySelector('[data-working-row="Carry"]')!;
+    expect(carry).not.toBeNull();
+    expect(carry.className).toMatch(/text-muted-foreground/);
+    expect(carry.className).toMatch(/text-\[0\.7rem\]/);
+    expect([...carry.querySelectorAll("[data-carry-arrow]")].map((n) => [n.getAttribute("data-carry-arrow"), n.textContent])).toEqual([["left", "←"], ["right", "→"]]);
+    expect(carry.querySelector("sub, [data-base-label]")).toBeNull();
+    // The rule must not run through a base label.
+    for (const role of ["First number", "Second number", "Result"]) {
+      const row = host.querySelector(`[data-working-row="${role}"]`)!;
+      const label = row.querySelector(":scope > [data-base-label]")!;
+      expect(label.textContent).toBe("2");
+      expect(label.tagName).toBe("SUB");
+      expect(label.parentElement).toBe(row);
+      const ruled = row.querySelector(".border-t");
+      if (role === "Result") {
+        expect(ruled).not.toBeNull();
+        expect(ruled?.contains(label)).toBe(false);
+      } else {
+        expect(ruled).toBeNull();
+      }
+    }
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("NB-22: base-10 vertical addition is unchanged — no carry arrows and no radix labels", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    const solution = verticalWorking("verticalAddition", { first: "47", second: "15", base: "10" })!;
+    await act(async () => root.render(<VerticalWorkingBuilder
+      attrs={{ mathBuilder: "verticalAddition", ...solution }} onChange={() => {}} />));
+    expect(host.querySelector("[data-carry-arrow]")).toBeNull();
+    expect(host.querySelector("[data-base-label]")).toBeNull();
+    const carry = host.querySelector('[data-working-row="Carry"]');
+    expect(carry).not.toBeNull();
+    expect(carry?.className).not.toMatch(/text-muted-foreground/);
+    expect(host.textContent).toContain("Tens");
+    expect(host.textContent).toContain("Units");
   } finally {
     await act(async () => root.unmount());
     host.remove();

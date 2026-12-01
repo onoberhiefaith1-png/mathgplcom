@@ -111,3 +111,14 @@ export function verticalWorking(id: string, params: Record<string, string>) {
     values.flatMap((value, c) => value ? [(firstGiven + r) + ":" + c] : []));
   return { operation: op, radix, fractionDigits, rows, givenCells };
 }
+
+
+/** Number-base addition (the `#` Math Builder), including vertical addition
+ *  that has been switched to a radix other than ten. */
+export function isNumberBaseAddition(attrs?: Record<string, unknown> | null): boolean {
+  if (!attrs) return false;
+  const kind = String(attrs.mathBuilder ?? "");
+  if (kind === "baseAddition") return true;
+  if (kind !== "verticalAddition") return false;
+  return verticalRadix(kind, attrs.radix ?? attrs.base) !== 10;
+}

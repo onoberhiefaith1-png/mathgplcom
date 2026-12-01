@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BlockRow, SectionRow } from "@/hooks/useNotebook";
 import { attrsWithGrid } from "@/lib/floating/structureGrid";
 import { assignNoteObjects, isFloatableObject, readSolutionObjects } from "@/lib/floating/solutionItems";
-import { defaultRetainedCells, generateTableLines, gridFromObject } from "@/lib/floating/tableGrid";
+import { defaultRetainedCells, detectTableOrientation, generateTableLines, gridFromObject } from "@/lib/floating/tableGrid";
 import { MATH_BUILDERS } from "@/lib/lessonnotes/assets/mathBuilders";
 import { aiTextToNodes } from "@/lib/lessonnotes/aiToNodes";
 import { splitDirectives } from "@/lib/lessonnotes/ai/materializeDirectives";
@@ -226,5 +226,40 @@ describe("Math Builders", () => {
     ]) {
       expect(splitDirectives(directive).every((entry) => entry.kind === "text")).toBe(true);
     }
+  });
+});
+
+describe("NB-22 number-base addition — capture, orientation, empty board", () => {
+  const input = '[[tool:mathBuilder kind="baseAddition" first="1011" second="110" base="2"]]';
+  const grid = () => gridFromObject(objectFromExample(input))!;
+
+  it("auto-detects a row orientation and does not require the manual toggle", () => {
+    expect(detectTableOrientation(grid())).toBe("row");
+  });
+
+  it("captures only student digits — never place-value headings, the base, or operators", () => {
+    const g = grid();
+    const lines = generateTableLines(g, detectTableOrientation(g));
+    expect(lines.map((l) => l.label)).toEqual(["Carry", "First number", "Second number", "Result"]);
+    expect(lines.some((l) => /^Row\s\d/.test(l.label))).toBe(false);
+    const values = lines.flatMap((l) => l.values);
+    expect(values).toContain("1");
+    expect(values).not.toEqual(expect.arrayContaining(["16s", "8s", "4s", "2s", "1s", "16", "8", "4", "2", "+", "₂", "2"]));
+    // The radix itself is not a captured cell (only digits of the working).
+    expect(values.every((v) => /^[01]$/.test(v))).toBe(true);
+    expect(g.headers.every((h) => !String(h).trim())).toBe(true);
+  });
+
+  it("starts the smartboard empty — no given digits are retained, and unused cells stay fillable", () => {
+    const g = grid();
+    expect(defaultRetainedCells(g)).toEqual([]);
+    expect(g.staticCells).toEqual([]);
+    expect(g.cells[1]).toEqual(["", "1", "0", "1", "1"]);
+  });
+
+  it("leaves base-10 vertical addition's retained given digits unchanged", () => {
+    const addition = gridFromObject(objectFromExample('[[tool:mathBuilder kind="verticalAddition" first="687" second="458"]]'))!;
+    expect(defaultRetainedCells(addition)).toEqual(["1:1", "1:2", "1:3", "2:1", "2:2", "2:3"]);
+    expect(addition.staticCells).toContain("0:3");
   });
 });

@@ -91,23 +91,49 @@ export function VerticalWorkingBuilder({ attrs, onChange, selected, board }: Pro
         )}
         {rows.map((row, r) => {
           const isWorking = row.role === "Carry" || row.role === "Regroup";
-          return (
-            <span key={r} className={`flex items-center ${row.rule ? "border-t border-current" : ""} ${isWorking ? "text-sm" : ""}`}>
-              <span aria-hidden="true" className="inline-flex w-7 shrink-0 justify-center">{row.symbol}</span>
+          // Number-base addition only: the carry row is a distinct, muted
+          // remainder strip with arrows at each end (NB-22). Base-10 addition
+          // and every other builder keep their existing row styling.
+          const carryStrip = showSubscripts && row.role === "Carry";
+          const cells = (
+            <>
+              <span aria-hidden="true" data-carry-arrow={carryStrip ? "left" : undefined} className="inline-flex w-7 shrink-0 justify-center">{carryStrip ? "←" : row.symbol}</span>
               {row.values.map((value, c) => (
-                <span key={c} className="inline-flex items-center">
+                <span key={c} className="inline-flex items-baseline">
                   {c === decimalAt && <span className="w-2 text-center" aria-hidden="true">.</span>}
                   <span className={COLUMN + " items-baseline"}>
-                    <SmartCell value={value} preserveText={showSubscripts} cellKey={`${r}:${c}`}
-                      ariaLabel={`${row.role}, ${standardColumns ? placeValues[c] + "s" : "place " + (width - c)}`}
-                      onChange={(next) => editValue(r, c, next)} />
-                    {showSubscripts && isWorking && value && <sub aria-label={"base " + radix}>{radix}</sub>}
+                    {/* The cell + any subscript stay in normal (non-flex) flow
+                        so <sub> can sit on the digit's baseline. Flex ignores
+                        vertical-align, which is why the base used to float. */}
+                    <span className="inline">
+                      <SmartCell value={value} preserveText={showSubscripts} cellKey={`${r}:${c}`}
+                        ariaLabel={`${row.role}, ${standardColumns ? placeValues[c] + "s" : "place " + (width - c)}`}
+                        onChange={(next) => editValue(r, c, next)} />
+                    </span>
                   </span>
                 </span>
               ))}
-              {showSubscripts && <span className="inline-flex w-6 shrink-0 self-baseline">
-                {!isWorking && <sub aria-label={"base " + radix}>{radix}</sub>}
-              </span>}
+            </>
+          );
+          if (carryStrip) {
+            return (
+              <span key={r} data-working-row="Carry" className="flex items-center text-[0.7rem] leading-none text-muted-foreground h-6">
+                {cells}
+                <span data-carry-arrow="right" className="inline-flex w-6 shrink-0 justify-center opacity-70" aria-hidden="true">→</span>
+              </span>
+            );
+          }
+          // The rule lives only under the operator and digits, never through
+          // the trailing base label. The label itself is a real <sub> in
+          // inline flow, aligned with the last digit, like 1011₂.
+          return (
+            <span key={r} data-working-row={row.role} className={`block ${isWorking ? "text-sm" : ""}`}>
+              <span className={`inline-flex items-baseline ${row.rule ? "border-t border-current" : ""}`}>
+                {cells}
+              </span>
+              {showSubscripts && !isWorking && (
+                <sub data-base-label aria-label={"base " + radix} className="ml-px">{radix}</sub>
+              )}
             </span>
           );
         })}

@@ -16,6 +16,7 @@
 // pipeline. The structure itself is never rebuilt — it is read, never redrawn.
 
 import { flattenObjectAttrs, type SolutionObject } from "@/lib/floating/solutionItems";
+import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
 
 export interface StructureGrid {
   objId: string;
@@ -261,7 +262,14 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
       if (!Array.isArray(a.rows) || !a.rows.length || !Array.isArray(a.rows[0]?.values) || !a.rows[0].values.length) return null;
       const cols = a.rows[0].values.length;
       const cells = rect(a.rows.map((row: { values: string[] }) => row.values), cols);
-      const staticCells = cells.flatMap((row, r) => row.flatMap((value, c) => value ? [] : [key(r, c)]));
+      // Number-base addition: every digit cell is student-fillable (the
+      // board starts empty). Empty positions are not structure — only the
+      // place-value headings, operators and base labels (drawn by the
+      // builder, never as cells) are. Other vertical builders still treat
+      // unused positions as structure.
+      const staticCells = isNumberBaseAddition(a)
+        ? []
+        : cells.flatMap((row, r) => row.flatMap((value, c) => value ? [] : [key(r, c)]));
       return { objId: obj.objId, label, cells, cols, rows: cells.length, headers: Array(cols).fill(""), staticCells, staticGlyphs: {} };
     }
     case "builderfactortree":

@@ -10,6 +10,7 @@ import { subRowsOf, type Row } from "@/lib/smartboard/mathTree";
 // orientation (Row vs Column).
 
 import { flattenObjectAttrs, type SolutionObject } from "@/lib/floating/solutionItems";
+import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
 import { structureGridFromObject } from "@/lib/floating/structureGrid";
 
 export type TableOrientation = "row" | "column" | "subcell";
@@ -368,6 +369,10 @@ export const allCellKeys = (grid: TableGrid): string[] => {
 export const defaultRetainedCells = (grid: TableGrid): string[] => {
   if (!grid || grid.object || grid.isMatrix) return [];
   const attrs = grid.structureAttrs;
+  // Number-base addition: the smartboard starts empty so students enter
+  // every digit with Floating Numbers. Headers, operators and the base
+  // label are drawn by the builder and are never retained cells.
+  if (isNumberBaseAddition(attrs)) return [];
   if (attrs?.mathBuilder) {
     const givenCells = attrs.givenCells;
     const defaultCells = attrs.mathBuilder === "baseConversion" ? ["0:0", "0:1"] : [];
@@ -413,6 +418,45 @@ export interface GeneratedTableLine {
   equation?: string;
 }
 
+/**
+ * Infer whether a highlighted grid is naturally row- or column-oriented.
+ * Number-base addition is always a stack of numbers (rows). Otherwise the
+ * axis whose non-empty lines are longer (more filled cells on average) wins.
+ * The workspace Row/Column toggle remains an override.
+ */
+export const detectTableOrientation = (grid: TableGrid): Exclude<TableOrientation, "subcell"> => {
+  if (isNumberBaseAddition(grid.structureAttrs)) return "row";
+  const filled = (keys: string[]) => keys.filter((k) => !isStaticCell(grid, k) && cellValue(grid, k).trim()).length;
+  let rowSum = 0, rowN = 0, colSum = 0, colN = 0;
+  for (let r = 0; r < grid.rows; r++) {
+    const n = filled(Array.from({ length: grid.cols }, (_, c) => cellKey(r, c)));
+    if (n) { rowSum += n; rowN++; }
+  }
+  for (let c = 0; c < grid.cols; c++) {
+    const n = filled(Array.from({ length: grid.rows }, (_, r) => cellKey(r, c)));
+    if (n) { colSum += n; colN++; }
+  }
+  const rowAvg = rowN ? rowSum / rowN : 0;
+  const colAvg = colN ? colSum / colN : 0;
+  return colAvg > rowAvg ? "column" : "row";
+};
+
+/** Place-value headings (16s / 16 / 8s / …) and the base label must never
+ *  become Floating Numbers. They are drawn by the builder, not as cells;
+ *  this is a backstop if they ever appear in the grid. */
+const PLACE_VALUE = /^(?:\d+s|\d+\^\d+)$/;
+const isPlaceValueHeading = (value: string) => PLACE_VALUE.test(value.trim());
+
+const capturableKeys = (grid: TableGrid, keys: string[]): string[] => {
+  const headings = new Set((grid.headers ?? []).map((h) => String(h ?? "").trim()).filter(Boolean));
+  return keys.filter((k) => {
+    const v = cellValue(grid, k).trim();
+    if (!v) return true;
+    if (headings.has(v) || isPlaceValueHeading(v)) return false;
+    return true;
+  });
+};
+
 /** Rebuild the automatic line set for a grid. Row mode → one line per data
  *  row; Column mode → one line per column. Blank lines are dropped.
  *
@@ -441,20 +485,24 @@ export const generateTableLines = (
   }
   if (orientation === "row") {
     for (let r = 0; r < grid.rows; r++) {
-      const keys = editable(Array.from({ length: grid.cols }, (_, c) => cellKey(r, c)));
+      const keys = capturableKeys(grid, editable(Array.from({ length: grid.cols }, (_, c) => cellKey(r, c))));
       const values = keys.map((k) => cellValue(grid, k)).filter((v) => v.trim().length > 0);
       if (!values.length) continue;
-      out.push({ cellKeys: keys, values, label: `Row ${r + 1}` });
+      const role = isNumberBaseAddition(grid.structureAttrs)
+        ? String((grid.structureAttrs as { rows?: { role?: string }[] } | undefined)?.rows?.[r]?.role ?? "")
+        : "";
+      out.push({ cellKeys: keys, values, label: role || (isNumberBaseAddition(grid.structureAttrs) ? "" : `Row ${r + 1}`) });
     }
   } else {
     for (let c = 0; c < grid.cols; c++) {
-      const keys = editable(Array.from({ length: grid.rows }, (_, r) => cellKey(r, c)));
+      const keys = capturableKeys(grid, editable(Array.from({ length: grid.rows }, (_, r) => cellKey(r, c))));
       const values = keys.map((k) => cellValue(grid, k)).filter((v) => v.trim().length > 0);
       if (!values.length) continue;
+      const heading = grid.headers[c]?.trim() ?? "";
       out.push({
         cellKeys: keys,
         values,
-        label: grid.headers[c]?.trim() || `Column ${c + 1}`,
+        label: isPlaceValueHeading(heading) || isNumberBaseAddition(grid.structureAttrs) ? "" : (heading || `Column ${c + 1}`),
       });
     }
   }

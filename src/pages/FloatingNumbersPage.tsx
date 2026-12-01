@@ -70,12 +70,13 @@ import {
   tableLineEquation,
   cellFitsLine,
   defaultRetainedCells,
-
+  detectTableOrientation,
   type TableGrid,
   type TableOrientation,
   tokenizeCalculation,
   subcellExpr,
 } from "@/lib/floating/tableGrid";
+import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
 import { expandMatrixFillers, matrixLineChips } from "@/lib/floating/matrixChips";
 import DurationInput from "@/components/common/DurationInput";
 import { MAX_LINE_SECONDS } from "@/components/common/MinuteSecondInput";
@@ -1394,6 +1395,9 @@ const FloatingNumbersPage = () => {
      A highlighted table owns a contiguous run of Floating Number lines.
      Orientation / Generate / Retention are independent controls. */
 
+  const tableOrientation = (grid: TableGrid, configured?: TableOrientation): TableOrientation =>
+    configured ?? (isNumberBaseAddition(grid.structureAttrs) ? detectTableOrientation(grid) : "row");
+
   const [tableConfig, setTableConfig] = useState<
     Record<string, { orientation: TableOrientation; retained: string[]; graphScore?: GraphScore; graphAxes?: GraphAxes }>
   >({});
@@ -1407,7 +1411,7 @@ const FloatingNumbersPage = () => {
         if (!t?.objId || next[t.objId]) continue;
         const g = t.grid as TableGrid | undefined;
         next[t.objId] = {
-          orientation: t.orientation ?? "row",
+          orientation: t.orientation ?? (g ? tableOrientation(g) : "row"),
           // HEADER RETENTION BY DEFAULT — the heading row/column of a table is
           // the teacher's label, never the student's answer.
           retained: t.retained ?? (g ? defaultRetainedCells(g) : []),
@@ -1419,7 +1423,7 @@ const FloatingNumbersPage = () => {
       for (const e of entries) {
         if (e.kind !== "table" || next[e.objId]) continue;
         next[e.objId] = {
-          orientation: "row",
+          orientation: tableOrientation(e.grid),
           retained: defaultRetainedCells(e.grid),
           graphScore: normalizeGraphScore(e.grid.graphScore, e.grid.rows),
           graphAxes: normalizeGraphAxes(e.grid.graphAxes, e.grid.cols),
@@ -1605,7 +1609,7 @@ const FloatingNumbersPage = () => {
 
   const generateTable = useCallback(
     (grid: TableGrid, insertAt: number, count: number) => {
-      const orientation = tableConfig[grid.objId]?.orientation ?? "row";
+      const orientation = tableOrientation(grid, tableConfig[grid.objId]?.orientation);
       const retained = tableConfig[grid.objId]?.retained ?? [];
       const scoredGrid = applyTableGraphOptions(
         grid,
@@ -1652,7 +1656,7 @@ const FloatingNumbersPage = () => {
 
   const addManualLine = useCallback(
     (grid: TableGrid, insertAt: number, count: number) => {
-      const orientation = tableConfig[grid.objId]?.orientation ?? "row";
+      const orientation = tableOrientation(grid, tableConfig[grid.objId]?.orientation);
       const retained = tableConfig[grid.objId]?.retained ?? [];
       const scoredGrid = applyTableGraphOptions(
         grid,
@@ -1691,7 +1695,7 @@ const FloatingNumbersPage = () => {
   const onTableCellClick = useCallback(
     (grid: TableGrid, key: string) => {
       const objId = grid.objId;
-      const orientation = tableConfig[objId]?.orientation ?? "row";
+      const orientation = tableOrientation(grid, tableConfig[objId]?.orientation);
 
       // Retention mode — mark cells that stay visible for students.
       if (retentionTable === objId) {
@@ -2075,7 +2079,7 @@ const FloatingNumbersPage = () => {
                   );
                 }
 
-                const cfg = tableConfig[g.objId] ?? { orientation: "row" as TableOrientation, retained: [] };
+                const cfg = tableConfig[g.objId] ?? { orientation: tableOrientation(g.grid), retained: defaultRetainedCells(g.grid) };
                 const activeLine = g.items.find((it) => it.line.lineId === manualLineId);
                 return (
                   <TableWorkspace
