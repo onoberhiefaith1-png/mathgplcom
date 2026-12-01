@@ -1,5 +1,8 @@
 import { AcademiaCatalogRowMenu } from "@/components/academia/AcademiaCatalogRowMenu";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { markColumnPick, revealColumn } from "@/lib/academia/columnReveal";
+import { useScrollMemory } from "@/hooks/useScrollMemory";
+import { scrollMemoryKey } from "@/lib/nav/scrollMemory";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -29,6 +32,7 @@ export function Column({
   empty,
   addLabel,
   menu,
+  reveal,
 }: {
   title: string;
   items: Col[];
@@ -39,10 +43,25 @@ export function Column({
   addLabel?: string;
   /** Optional per-row action (e.g. the subject ⋯ menu); never selects the row. */
   menu?: (id: string) => React.ReactNode;
+  /** The pick one level up (e.g. the Class for Subjects). When the teacher
+   *  changes it, this column scrolls into view once its rows are there. */
+  reveal?: string | null;
 }) {
   const [draft, setDraft] = useState("");
+  const ref = useRef<HTMLElement>(null);
+  const revealed = useRef<string | null | undefined>(reveal);
+  useEffect(() => {
+    if (!reveal) { revealed.current = reveal; return; }
+    if (revealed.current === reveal || items.length === 0) return;
+    revealed.current = reveal;
+    revealColumn(ref.current);
+  }, [reveal, items.length]);
+  const pick = (id: string) => {
+    markColumnPick();
+    onSelect?.(id);
+  };
   return (
-    <section className="flex min-h-[360px] flex-col rounded-2xl border border-border bg-card">
+    <section ref={ref} className="flex min-h-[360px] scroll-mt-24 flex-col rounded-2xl border border-border bg-card">
       <header className="border-b border-border px-4 py-3 text-sm font-semibold">{title}</header>
       <ul className="flex-1 space-y-1 overflow-y-auto p-2">
         {items.length === 0 && <li className="px-2 py-6 text-center text-xs text-muted-foreground">{empty}</li>}
@@ -51,9 +70,10 @@ export function Column({
             <div
               role="button"
               tabIndex={0}
-              onPointerDown={(e) => { if (e.button === 0) onSelect?.(it.id); }}
-              onClick={() => onSelect?.(it.id)}
-              onKeyDown={(e) => e.key === "Enter" && onSelect?.(it.id)}
+              data-column-row=""
+              onPointerDown={(e) => { if (e.button === 0) pick(it.id); }}
+              onClick={() => pick(it.id)}
+              onKeyDown={(e) => e.key === "Enter" && pick(it.id)}
               className={`group flex cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm transition ${
                 selected === it.id ? "bg-primary/15 text-foreground" : "hover:bg-muted"
               }`}
@@ -127,6 +147,12 @@ const SchoolAcademiaPage = () => {
     subtopics: tree?.subtopics ?? [],
   });
   const { classId, subjectId, topicId, subtopicId } = drill;
+  // Coming back (e.g. Back from a Session) lands where the school was.
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  useScrollMemory(gridRef, academia ? scrollMemoryKey("academia-catalog", academia.id) : null, {
+    blockSelector: ":scope > section",
+    ready: treeQ.isSuccess,
+  });
   const teacherName = useMemo(
     () => new Map((teachersQ.data ?? []).map((t) => [t.userId, t.displayName])),
     [teachersQ.data],
@@ -201,7 +227,7 @@ const SchoolAcademiaPage = () => {
         </label>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+      <div ref={gridRef} className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         <Column
           title="Classes"
           menu={(id) => <AcademiaCatalogRowMenu kind="class" item={classes.find(item => item.id === id) ?? { id, name: "Class" }} isOrgOwner />}
@@ -221,6 +247,7 @@ const SchoolAcademiaPage = () => {
           })}
           selected={subjectId}
           onSelect={drill.selectSubject}
+          reveal={classId}
           onAdd={classId ? (name) => run(() => addSubject(classId, name, subjects.length)) : undefined}
           empty={classId ? "Add a Subject to this Class." : "Choose a Class first."}
           addLabel="New subject"
@@ -231,6 +258,7 @@ const SchoolAcademiaPage = () => {
           items={topics}
           selected={topicId}
           onSelect={drill.selectTopic}
+          reveal={subjectId}
           empty={subjectId ? "Assigned teachers add Topics here." : "Choose a Subject first."}
         />
         <Column
@@ -239,6 +267,7 @@ const SchoolAcademiaPage = () => {
           items={subtopics}
           selected={subtopicId}
           onSelect={drill.selectSubtopic}
+          reveal={topicId}
           empty={topicId ? "Assigned teachers add Subtopics here." : "Choose a Topic first."}
         />
         <Column
@@ -247,6 +276,7 @@ const SchoolAcademiaPage = () => {
           items={drill.sessions.map((x, i) => ({ id: x.id, name: `${i + 1}. ${x.title}` }))}
           selected={drill.sessionId}
           onSelect={(id) => { drill.selectSession(id); navigate(`/academia/session/${id}`); }}
+          reveal={subtopicId}
           empty={subtopicId ? "Assigned teachers add Sessions here." : "Choose a Subtopic first."}
         />
       </div>

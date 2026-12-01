@@ -1,6 +1,8 @@
 import SubjectMenu from "@/components/academia/mcq/SubjectMenu";
 import { goBack } from "@/lib/nav/navEngine";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useScrollMemory } from "@/hooks/useScrollMemory";
+import { scrollMemoryKey } from "@/lib/nav/scrollMemory";
 import PerformanceTabs from "@/components/academia/PerformanceTabs";
 import { practiceMarks, performanceExplanation, performanceScore, PERFORMANCE_LABEL, type PerformanceView } from "@/lib/academia/evaluationScore";
 import { isTier, TIER_LABEL } from "@/lib/academia/tiers";
@@ -357,6 +359,12 @@ const AcademiaBody = ({ academia, syncUrl }: { academia: Acad; syncUrl: boolean 
     subtopics: tree?.subtopics ?? [],
   });
   const { classId, subjectId, topicId, subtopicId } = drill;
+  // Coming back (e.g. Back from a Session) lands where the learner was.
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  useScrollMemory(gridRef, scrollMemoryKey("academia-catalog", academia.id), {
+    blockSelector: ":scope > section",
+    ready: treeQ.isSuccess,
+  });
   const attempts = attemptsQ.data ?? [];
   if (treeQ.isLoading) return <EmptyNote>Loading…</EmptyNote>;
   const subjects = (tree?.subjects ?? []).filter((s) => s.class_id === classId);
@@ -378,21 +386,21 @@ const AcademiaBody = ({ academia, syncUrl }: { academia: Acad; syncUrl: boolean 
       </div>
     )}
     {progressOpen && subjectId && <ClassSubjectProgressDialog subjectId={subjectId} onClose={() => setProgressOpen(false)} />}
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+    <div ref={gridRef} className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
       <Column title="Classes" items={tree?.classes ?? []} selected={classId}
         onSelect={drill.selectClass}
         addLabel="" empty="No Classes yet." />
-      <Column title="Subjects" items={subjects} selected={subjectId} menu={(id) => <SubjectMenu subjectId={id} />}
+      <Column title="Subjects" items={subjects} selected={subjectId} reveal={classId} menu={(id) => <SubjectMenu subjectId={id} />}
         onSelect={drill.selectSubject}
         addLabel="" empty={classId ? "No Subjects yet." : "Choose a Class first."} />
-      <Column title="Topics" items={topics} selected={topicId}
+      <Column title="Topics" items={topics} selected={topicId} reveal={subjectId}
         onSelect={drill.selectTopic}
         addLabel="" empty={subjectId ? "No Topics yet." : "Choose a Subject first."} />
-      <Column title="Subtopics" items={subtopics} selected={subtopicId} onSelect={drill.selectSubtopic}
+      <Column title="Subtopics" items={subtopics} selected={subtopicId} reveal={topicId} onSelect={drill.selectSubtopic}
         addLabel="" empty={topicId ? "No Subtopics yet." : "Choose a Topic first."} />
       <Column title="Sessions"
         items={sessions.map((s, i) => ({ id: s.id, name: `${i + 1}. ${s.title} · ${STATUS[sessionStatus(attempts, s.id)].label}` }))}
-        selected={drill.sessionId} onSelect={(id) => { drill.selectSession(id); navigate(`/academia/session/${id}`); }}
+        selected={drill.sessionId} reveal={subtopicId} onSelect={(id) => { drill.selectSession(id); navigate(`/academia/session/${id}`); }}
         addLabel="" empty={subtopicId ? "No Sessions yet." : "Choose a Subtopic first."} />
     </div>
     </div>

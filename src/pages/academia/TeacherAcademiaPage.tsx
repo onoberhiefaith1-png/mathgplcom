@@ -3,7 +3,9 @@ import { AcademiaCatalogRowMenu } from "@/components/academia/AcademiaCatalogRow
  * Teacher Academia (Shared Workspace): School Classes read-only, only the
  * teacher's assigned Subjects, and Add Topic / Subtopic / Session.
  */
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { useScrollMemory } from "@/hooks/useScrollMemory";
+import { scrollMemoryKey } from "@/lib/nav/scrollMemory";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@/lib/router-compat";
 import { ArrowLeft, Loader2 } from "lucide-react";
@@ -68,6 +70,12 @@ const TeacherAcademiaPage = () => {
     subtopics: tree?.subtopics ?? [],
   });
   const { classId, subjectId, topicId, subtopicId } = drill;
+  // Coming back (e.g. Back from a Session) lands where the teacher was.
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  useScrollMemory(gridRef, academia ? scrollMemoryKey("academia-catalog", academia.id) : null, {
+    blockSelector: ":scope > section",
+    ready: treeQ.isSuccess && mineQ.isSuccess,
+  });
 
   const run = async (fn: () => Promise<unknown>, key: unknown[]) => {
     try {
@@ -129,7 +137,7 @@ const TeacherAcademiaPage = () => {
       <p className="mb-5 text-sm text-muted-foreground">
         {personal ? "Your personal Academia — build every level yourself." : "You can build inside the Subjects the school assigned to you."}
       </p>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+      <div ref={gridRef} className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         <Column
           title="Classes"
           menu={(id) => <AcademiaCatalogRowMenu kind="class" item={classes.find(item => item.id === id) ?? { id, name: "Class" }} userId={user?.id} isOrgOwner={isOrgOwner} />}
@@ -148,6 +156,7 @@ const TeacherAcademiaPage = () => {
           addLabel="New subject"
           selected={subjectId}
           onSelect={drill.selectSubject}
+          reveal={classId}
           empty={classId ? "No Subjects in this Class are assigned to you." : "Choose a Class first."}
         />
         <Column
@@ -156,6 +165,7 @@ const TeacherAcademiaPage = () => {
           items={topics}
           selected={topicId}
           onSelect={drill.selectTopic}
+          reveal={subjectId}
           onAdd={subjectId ? (name) => run(() => addTopic(subjectId, name, topics.length), treeKey) : undefined}
           empty={subjectId ? "Add your first Topic." : "Choose a Subject first."}
           addLabel="New topic"
@@ -166,6 +176,7 @@ const TeacherAcademiaPage = () => {
           items={subtopics}
           selected={subtopicId}
           onSelect={drill.selectSubtopic}
+          reveal={topicId}
           onAdd={topicId ? (name) => run(() => addSubtopic(topicId, name, subtopics.length), treeKey) : undefined}
           empty={topicId ? "Add a Subtopic." : "Choose a Topic first."}
           addLabel="New subtopic"
@@ -175,6 +186,7 @@ const TeacherAcademiaPage = () => {
           menu={(id) => <AcademiaCatalogRowMenu kind="session" item={sessions.find(item => item.id === id) ?? { id, title: "Session" }} userId={user?.id} isOrgOwner={isOrgOwner} />}
           items={sessions.map((s, i) => ({ id: s.id, name: `${i + 1}. ${s.title}` }))}
           selected={drill.sessionId}
+          reveal={subtopicId}
           onSelect={(id) => { drill.selectSession(id); navigate(`/academia/session/${id}`); }}
           onAdd={
             subtopicId

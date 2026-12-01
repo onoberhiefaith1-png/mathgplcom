@@ -272,7 +272,7 @@ export function useAcademiaDrillTrail(opts: Options) {
   }, [opts.syncUrl, opts.active, opts.academiaId, userId, qc]);
 
   const select = useCallback(
-    (level: DrillTrailKey, id: string) => {
+    (level: DrillTrailKey, id: string, replace = false) => {
       const view = trailVisibleInAcademia(
         baseRef.current,
         opts.academiaId,
@@ -281,7 +281,7 @@ export function useAcademiaDrillTrail(opts: Options) {
       const start = view.owned
         ? view.trail
         : { ...EMPTY_DRILL_TRAIL, academiaId: opts.academiaId };
-      publish(selectDrillLevel(start, level, id), false);
+      publish(selectDrillLevel(start, level, id), replace);
     },
     [opts.academiaId, opts.catalogReady, opts.classes, publish],
   );
@@ -299,7 +299,10 @@ export function useAcademiaDrillTrail(opts: Options) {
     selectSubject: (id: string) => select("subjectId", id),
     selectTopic: (id: string) => select("topicId", id),
     selectSubtopic: (id: string) => select("subtopicId", id),
-    selectSession: (id: string) => select("sessionId", id),
+    // Opening a Session is followed by navigating to it, so remember it on the
+    // current catalog entry instead of adding a second history entry: Back from
+    // the Session then lands on this catalog in one press.
+    selectSession: (id: string) => select("sessionId", id, true),
   };
 }
 
