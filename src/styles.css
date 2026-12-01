@@ -1017,6 +1017,19 @@
   outline-offset: 2px;
 }
 
+/* Number-base addition student board: value cells have no box until the
+   sensor lands on them or the student has placed a value. */
+[data-nba-board] [data-sb-cell][data-sb-filled="0"]:not([data-sb-sensor]) {
+  border-color: transparent !important;
+  box-shadow: none;
+  background-color: transparent !important;
+  outline: none;
+}
+[data-nba-board] [data-sb-cell][data-sb-sensor] {
+  border-bottom: 2px solid hsl(var(--primary));
+  background-color: hsl(var(--primary) / 0.08);
+}
+
 /* The held insertion sensor, drawn while focus sits on the ribbon. */
 .lesson-sensor-caret {
   background: hsl(220 80% 45%);

@@ -425,6 +425,7 @@ const TableActivityStage = ({
             editable={!!editable}
             lockedKeys={lockedKeys}
             editableKeys={structureEditableKeys}
+            sensorCell={sensorCell}
             onCellFocus={focusCell}
             onCellChange={(k, v) => { onEntry(k, v); focusCell(k); }}
           />

@@ -125,6 +125,14 @@ export const isMathBuilderActivity = (
   return MATH_BUILDER_STRUCTURE_IDS.has(String(grid.structureId ?? ""));
 };
 
+/** Number-base addition: floating tokens stay hidden until the student
+ *  lands the sensor on a cell. Smart Table and other builders are unchanged. */
+export const holdNumberBaseAdditionTokens = (
+  attrs: Record<string, unknown> | null | undefined,
+  sensorCell: string | null | undefined,
+): boolean => isNumberBaseAddition(attrs) && !sensorCell;
+
+
 /** A grid that is really a single non-table object (diagram / graph / 3D /
  *  animation / image). Every object in a solution travels through the
  *  Floating Number pipeline; the ones without cells simply become one

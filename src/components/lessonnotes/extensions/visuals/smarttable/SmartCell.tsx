@@ -59,6 +59,7 @@ export function SmartCell({
         ref={ref}
         value={buffer}
         data-sb-cell={cellKey}
+        data-sb-filled={buffer.trim() ? "1" : "0"}
         onChange={(e) => setBuffer(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -80,6 +81,7 @@ export function SmartCell({
     <button
       type="button"
       data-sb-cell={cellKey}
+      data-sb-filled={value.trim() ? "1" : "0"}
       onClick={(e) => { e.stopPropagation(); setBuffer(value); setEditing(true); }}
       aria-label={ariaLabel}
       className={

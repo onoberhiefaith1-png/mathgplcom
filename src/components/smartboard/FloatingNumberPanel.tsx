@@ -311,6 +311,9 @@ interface Props {
    *  inserts a real frac node so the board shows a proper bar (no slash). */
   onInsertFrac?: (parts: FractionParts) => void;
   activeLineIdx?: number;
+  /** Number-base addition: hide this line's chips until the student
+   *  lands the sensor on a cell. Other activities ignore this. */
+  holdTokens?: boolean;
   consumedAbsIdx?: Set<number>;
   /** Mark a fragment (by absolute index) as USED — the conveyor moves it to the
    *  grey "used" zone and automatic marking trusts it instead of re-parsing ink. */
@@ -402,7 +405,7 @@ interface Props {
 export const FloatingNumberPanel = ({
   chromeFg,
   reservoirs, viewIdx, activeIdx, visible,
-  onInsert, onInsertMatrix, onInsertFrac, activeLineIdx, consumedAbsIdx, onUse, onUnuse,
+  onInsert, onInsertMatrix, onInsertFrac, activeLineIdx, holdTokens, consumedAbsIdx, onUse, onUnuse,
   leftPx,
   viewportBottomInset = 0,
   preserveEditorFocus, onPing, beatId,
@@ -521,7 +524,7 @@ export const FloatingNumberPanel = ({
    *  equation; chips already consumed reappear as plain white when they
    *  loop back from the right (still tappable for re-use). */
   const allSlots = useMemo<Slot[]>(() => {
-    if (fragments.length === 0) return [];
+    if (holdTokens || fragments.length === 0) return [];
     if (useLineMode) {
       const line = lines[activeLineIdx as number];
       if (!line) return [];
@@ -534,11 +537,11 @@ export const FloatingNumberPanel = ({
     return fragments
       .map((token, idx) => ({ token, absIdx: idx }))
       .filter((s) => s.token.trim().length > 0);
-  }, [fragments, useLineMode, activeLineIdx, lines]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fragments, useLineMode, activeLineIdx, lines, holdTokens]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** USED zone (left) — the active line's fragments already tapped/used. */
   const usedSlots = useMemo<Slot[]>(() => {
-    if (fragments.length === 0) return [];
+    if (holdTokens || fragments.length === 0) return [];
     if (useLineMode) {
       const k = activeLineIdx as number;
       return consumedOfLine(k)
@@ -549,7 +552,7 @@ export const FloatingNumberPanel = ({
     return fragments
       .map((token, idx) => ({ token, absIdx: idx }))
       .filter((s) => consumed.has(s.absIdx) && s.token.trim().length > 0);
-  }, [fragments, useLineMode, activeLineIdx, consumedIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fragments, useLineMode, activeLineIdx, consumedIdx, holdTokens]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   /** REMAINING (unused) flow — allSlots in teacher's saved order with

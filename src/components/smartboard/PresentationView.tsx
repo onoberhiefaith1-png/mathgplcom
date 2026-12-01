@@ -168,7 +168,7 @@ import { mergeSavedLineOwners, sanitizeLineOwners, type LineOwners } from "@/lib
 import { asciiWithCaret, rowToGameMirror } from "@/lib/smartboard/rowCaret";
 import { canGameMoveVertical, gameMoveVertical, newSlotEntry } from "@/lib/smartboard/gameSensor";
 import { type LineBulb } from "./LineStatusRail";
-import { cellKey } from "@/lib/floating/tableGrid";
+import { cellKey, holdNumberBaseAdditionTokens } from "@/lib/floating/tableGrid";
 import { SmartLineLayer, type SmartLine, newSmartLine } from "./SmartLineLayer";
 import { BoxLayer, type MagnetBox, newMagnetBox } from "./BoxLayer";
 import { BoardToolLayer } from "./BoardToolLayer";
@@ -3680,6 +3680,9 @@ const PresentationView = ({
   const tableSensorSeededRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!activeTableGroup) return;
+    // Number-base addition: every value cell stays blank, with no sensor and
+    // no floating-number group, until the student lands on a cell themselves.
+    if (holdNumberBaseAdditionTokens(activeTableGroup.grid.structureAttrs, null)) return;
     const objId = activeTableGroup.objId;
     if (tableSensorSeededRef.current.has(objId)) return;
     tableSensorSeededRef.current.add(objId);
@@ -8627,6 +8630,7 @@ const PresentationView = ({
                     insertFractionAtSensor(p);
                   }}
                   activeLineIdx={hasGuidedLines ? curLineIdx : undefined}
+                  holdTokens={!!activeTableGroup && holdNumberBaseAdditionTokens(activeTableGroup.grid.structureAttrs, tableSensorCells[activeTableGroup.objId])}
                   consumedAbsIdx={consumedAbsIdx}
                   /* Live classroom: one shared floating workspace. The editing
                      client publishes its arrangement and strip state; every

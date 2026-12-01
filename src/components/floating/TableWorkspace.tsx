@@ -13,6 +13,7 @@ import type { TableGrid, TableOrientation } from "@/lib/floating/tableGrid";
 import { AxisPicker, GraphScoreFields } from "@/components/lessonnotes/math-tools/TableGraphControls";
 import { normalizeGraphAxes, normalizeGraphScore, type GraphAxes, type GraphScore } from "@/lib/lessonnotes/tableGraph";
 import { cellKey, isMathBuilderActivity, subcellExpr } from "@/lib/floating/tableGrid";
+import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
 import { StructureStage, canRenderStructure } from "@/components/structures/StructureStage";
 import { renderMathInline } from "@/lib/notebook/mathRender";
 import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView";
@@ -273,7 +274,8 @@ const TableWorkspace = ({
               cells={grid.cells}
             />
           </div>
-          <div className="mt-3 space-y-1.5">
+          {!isNumberBaseAddition(grid.structureAttrs) && (
+          <div className="mt-3 space-y-1.5" data-structure-value-grid>
             {grid.cells.map((row, r) => {
               const pick = row
                 .map((v, c) => ({ v, c, k: cellKey(r, c) }))
@@ -307,6 +309,7 @@ const TableWorkspace = ({
               );
             })}
           </div>
+          )}
           <p className="mt-2 text-[11px] text-foreground/55 italic">{hint}</p>
         </div>
       ) : (

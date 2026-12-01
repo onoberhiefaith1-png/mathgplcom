@@ -24,6 +24,7 @@ import { DivisionLadder } from "@/components/lessonnotes/extensions/visuals/arit
 import { BaseConversion } from "@/components/lessonnotes/extensions/visuals/arithmetic/BaseConversion";
 import { PlaceValueChart } from "@/components/lessonnotes/extensions/visuals/arithmetic/PlaceValueChart";
 import { attrsWithGrid, structureGridFromObject } from "@/lib/floating/structureGrid";
+import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
 
 const ASSETS: Record<string, React.ComponentType<{
   attrs: Record<string, unknown>;
@@ -69,6 +70,9 @@ interface Props {
   editableKeys?: string[];
   /** Fired when the caret lands inside an editable cell of the structure. */
   onCellFocus?: (key: string) => void;
+  /** The board sensor's current cell (`r:c`). Empty number-base-addition
+   *  cells stay invisible until this matches them. */
+  sensorCell?: string | null;
 }
 
 export function StructureStage({
@@ -80,6 +84,7 @@ export function StructureStage({
   onCellChange,
   editableKeys = [],
   onCellFocus,
+  sensorCell = null,
 }: Props) {
   const Asset = ASSETS[structureId];
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -156,6 +161,16 @@ export function StructureStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lockedSig, attrs, editable]);
 
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    host.querySelectorAll<HTMLElement>("[data-sb-cell]").forEach((el) => {
+      const key = el.getAttribute("data-sb-cell") ?? "";
+      if (sensorCell && key === sensorCell) el.setAttribute("data-sb-sensor", "1");
+      else el.removeAttribute("data-sb-sensor");
+    });
+  }, [sensorCell, attrs, cells, editable]);
+
 
   const handleChange = useCallback(
     (patch: Record<string, unknown>) => {
@@ -197,6 +212,7 @@ export function StructureStage({
     <div
       ref={hostRef}
       data-sb-structure={structureId}
+      data-nba-board={isNumberBaseAddition(structureAttrs) ? "1" : undefined}
       className={[
         structureId.startsWith("builder") ? "not-prose block w-full max-w-2xl" : "not-prose inline-block",
         typeof attrs.mathBuilder === "string" ? "math-builder-paper" : "",

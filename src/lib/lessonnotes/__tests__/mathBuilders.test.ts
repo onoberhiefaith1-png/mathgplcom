@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BlockRow, SectionRow } from "@/hooks/useNotebook";
 import { attrsWithGrid } from "@/lib/floating/structureGrid";
 import { assignNoteObjects, isFloatableObject, readSolutionObjects } from "@/lib/floating/solutionItems";
-import { defaultRetainedCells, detectTableOrientation, generateTableLines, gridFromObject, isMathBuilderActivity, type TableGrid } from "@/lib/floating/tableGrid";
+import { defaultRetainedCells, detectTableOrientation, generateTableLines, gridFromObject, holdNumberBaseAdditionTokens, isMathBuilderActivity, type TableGrid } from "@/lib/floating/tableGrid";
 import { structureGridFromObject } from "@/lib/floating/structureGrid";
 import { MATH_BUILDERS } from "@/lib/lessonnotes/assets/mathBuilders";
 import { aiTextToNodes } from "@/lib/lessonnotes/aiToNodes";
@@ -251,6 +251,27 @@ describe("NB-22 number-base addition — capture, orientation, empty board", () 
     // The radix itself is not a captured cell (only digits of the working).
     expect(values.every((v) => /^[01]$/.test(v))).toBe(true);
     expect(g.headers.every((h) => !String(h).trim())).toBe(true);
+  });
+
+
+  it("groups every working digit as a floating number — rows and columns, empties omitted", () => {
+    const g = grid();
+    expect(generateTableLines(g, "row").map((line) => line.values)).toEqual([
+      ["1", "1", "1"],
+      ["1", "0", "1", "1"],
+      ["1", "1", "0"],
+      ["1", "0", "0", "0", "1"],
+    ]);
+    expect(generateTableLines(g, "column").map((line) => line.values)).toEqual([
+      ["1", "1"],
+      ["1", "1", "0"],
+      ["1", "0", "1", "0"],
+      ["1", "1", "0"],
+      ["1", "0", "1"],
+    ]);
+    expect(holdNumberBaseAdditionTokens(g.structureAttrs, null)).toBe(true);
+    expect(holdNumberBaseAdditionTokens(g.structureAttrs, "0:0")).toBe(false);
+    expect(holdNumberBaseAdditionTokens({ mathBuilder: "verticalAddition" }, null)).toBe(false);
   });
 
   it("starts the smartboard empty — no given digits are retained, and unused cells stay fillable", () => {
