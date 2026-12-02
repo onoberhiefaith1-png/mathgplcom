@@ -433,6 +433,7 @@ const TableActivityStage = ({
             editable={!!editable}
             ink={ink}
             onFocus={focusCell}
+            correctKeys={correctKeys}
           />
         </div>
       )}

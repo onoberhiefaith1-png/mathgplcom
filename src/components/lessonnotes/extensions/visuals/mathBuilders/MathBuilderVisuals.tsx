@@ -1,4 +1,15 @@
+import { useState } from "react";
 import { SmartCell } from "../smarttable/SmartCell";
+import { VennDiagramSvg } from "./VennDiagramSvg";
+import {
+  VENN_REGIONS,
+  VENN_SHADE_COLOURS,
+  VENN_SPOTS,
+  normalizeVennShading,
+  vennNames,
+  vennRegionLabel,
+  type VennRegion,
+} from "@/lib/lessonnotes/assets/vennWorking";
 
 interface Props {
   attrs: Record<string, unknown>;
@@ -15,23 +26,37 @@ const controlClass = "min-w-0 rounded border border-current/25 bg-transparent px
 export function VennBuilder({ attrs, onChange, selected, board }: Props) {
   const labels = strings(attrs.labels);
   const values = strings(attrs.values);
-  const names = [labels[0] || "A", labels[1] || "B"];
-  const regions = [
-    { label: names[0] + " only", x: 29, y: 47 },
-    { label: "Both sets", x: 50, y: 47 },
-    { label: names[1] + " only", x: 71, y: 47 },
-    { label: "Outside both sets", x: 86, y: 86 },
-  ];
+  const names = vennNames(attrs);
+  const shading = normalizeVennShading(attrs.shading);
+  const universal = typeof attrs.universal === "string" ? attrs.universal : "";
+  const [shadeRegion, setShadeRegion] = useState<VennRegion>("both");
+  const [shadeColour, setShadeColour] = useState<string>(VENN_SHADE_COLOURS[0]);
+  const regions = VENN_REGIONS.map((region, index) => ({
+    label: vennRegionLabel(region, names),
+    ...VENN_SPOTS[`0:${index}`],
+  }));
+  const applyShade = () => onChange({ shading: { ...shading, [shadeRegion]: shadeColour } });
+  const clearShade = (region: VennRegion) => {
+    const next = { ...shading };
+    delete next[region];
+    onChange({ shading: next });
+  };
   return (
-    <span className="block w-full text-foreground">
+    <span className="block w-full text-foreground" data-venn-builder>
       <span className="relative block aspect-[2/1]">
-        <svg viewBox="0 0 400 200" className="h-full w-full" role="img" aria-label="Two-set Venn diagram">
-          <rect x="8" y="8" width="384" height="184" rx="3" fill="none" stroke="currentColor" />
-          <circle cx="150" cy="96" r="75" fill="none" stroke="currentColor" strokeWidth="2" />
-          <circle cx="250" cy="96" r="75" fill="none" stroke="currentColor" strokeWidth="2" />
-          <text x="98" y="33" textAnchor="end" fill="currentColor">{names[0]}</text>
-          <text x="302" y="33" fill="currentColor">{names[1]}</text>
-        </svg>
+        <VennDiagramSvg names={names} shading={shading} universalText={board ? universal : undefined} />
+        {!board && (
+          <span className="absolute" style={{ right: "3%", top: "5%" }}>
+            <input
+              data-venn-universal
+              aria-label="Universal set"
+              className="w-24 rounded border border-current/25 bg-white/70 px-1 py-0.5 text-right text-sm"
+              value={universal}
+              placeholder="ξ = …"
+              onChange={(e) => onChange({ universal: e.target.value })}
+            />
+          </span>
+        )}
         {regions.map(({ label, x, y }, index) => (
           <span key={label + index} className="absolute w-12 -translate-x-1/2 -translate-y-1/2" style={{ left: x + "%", top: y + "%" }} title={label}>
             <SmartCell cellKey={`0:${index}`} value={values[index] ?? ""} align="center" ariaLabel={label} placeholder="□"
@@ -40,14 +65,45 @@ export function VennBuilder({ attrs, onChange, selected, board }: Props) {
         ))}
       </span>
       {selected && !board && (
-        <span className="grid grid-cols-2 gap-2 text-xs">
-          {names.map((name, index) => (
-            <label key={index} className="grid gap-1">
-              {index === 0 ? "Left set" : "Right set"}
-              <input className={controlClass} value={labels[index] ?? ""} placeholder={name}
-                onChange={(e) => onChange({ labels: names.map((label, i) => i === index ? e.target.value : label) })} />
-            </label>
-          ))}
+        <span className="mt-2 grid gap-2 text-xs">
+          <span className="grid grid-cols-2 gap-2">
+            {names.map((name, index) => (
+              <label key={index} className="grid gap-1">
+                {index === 0 ? "Left set" : "Right set"}
+                <input className={controlClass} value={labels[index] ?? ""} placeholder={name}
+                  onChange={(e) => onChange({ labels: names.map((label, i) => i === index ? e.target.value : label) })} />
+              </label>
+            ))}
+          </span>
+          <span className="flex flex-wrap items-center gap-2" data-venn-shading-controls>
+            <span className="font-medium">Shade</span>
+            <select data-venn-shade-region className={controlClass} value={shadeRegion}
+              onChange={(e) => setShadeRegion(e.target.value as VennRegion)}>
+              {VENN_REGIONS.map((region) => (
+                <option key={region} value={region}>{vennRegionLabel(region, names)}</option>
+              ))}
+            </select>
+            {VENN_SHADE_COLOURS.map((colour) => (
+              <button key={colour} type="button" aria-label={`Colour ${colour}`}
+                className="h-5 w-5 rounded-full border"
+                style={{ background: colour, borderColor: colour === shadeColour ? "currentColor" : "transparent", borderWidth: 2 }}
+                onClick={() => setShadeColour(colour)} />
+            ))}
+            <input type="color" data-venn-shade-colour aria-label="Custom colour" className="h-6 w-8 cursor-pointer bg-transparent"
+              value={shadeColour} onChange={(e) => setShadeColour(e.target.value)} />
+            <button type="button" data-venn-shade-apply className="rounded border border-current/30 px-2 py-1" onClick={applyShade}>
+              Apply
+            </button>
+            {shading[shadeRegion] && (
+              <button type="button" className="rounded border border-current/30 px-2 py-1" onClick={() => clearShade(shadeRegion)}>
+                Clear region
+              </button>
+            )}
+            <button type="button" data-venn-shade-reset className="rounded border border-current/30 px-2 py-1"
+              onClick={() => onChange({ shading: {} })} disabled={!Object.keys(shading).length}>
+              Reset shading
+            </button>
+          </span>
         </span>
       )}
     </span>

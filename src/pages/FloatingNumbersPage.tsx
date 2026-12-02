@@ -2,6 +2,7 @@
 // solution. Same notebook aesthetic. Lets the teacher generate, edit, rearrange and
 // compile the Master Floating Bucket the Smartboard will later read.
 
+import { dropEmptyVennLines, isVennGrid, moveVennValue, vennCellValue, vennValueKeys } from "@/lib/floating/vennLines";
 import { registerTutorAction } from "@/lib/assistant/actions";
 import { deleteChip, keepTogether, mergeChips, moveChip } from "@/lib/assistant/floatingOps";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1202,7 +1203,7 @@ const FloatingNumbersPage = () => {
   const writeSnapshot = useCallback(async (silent: boolean) => {
     if (!info) return false;
     setSaving(true);
-    const cleanLines = applyEqualFloatingSettings(lines, scoring).map(normalizeFloatingLine);
+    const cleanLines = applyEqualFloatingSettings(dropEmptyVennLines(lines), scoring).map(normalizeFloatingLine);
     const bucket = compileBucket(cleanLines);
     const { error } = await supabase
       .from("notebook_subsections")
@@ -1414,7 +1415,10 @@ const FloatingNumbersPage = () => {
      Orientation / Generate / Retention are independent controls. */
 
   const tableOrientation = (grid: TableGrid, configured?: TableOrientation): TableOrientation =>
-    configured ?? (isMathBuilderActivity(grid) ? detectTableOrientation(grid) : "row");
+    // A Venn has no Row/Column grouping: its values are one line until the
+    // teacher moves some onto other lines.
+    isVennGrid(grid) ? "row"
+      : configured ?? (isMathBuilderActivity(grid) ? detectTableOrientation(grid) : "row");
 
   const [tableConfig, setTableConfig] = useState<
     Record<string, { orientation: TableOrientation; retained: string[]; graphScore?: GraphScore; graphAxes?: GraphAxes }>
@@ -1634,7 +1638,15 @@ const FloatingNumbersPage = () => {
         tableConfig[grid.objId]?.graphScore,
         tableConfig[grid.objId]?.graphAxes,
       );
-      const built = generateTableLines(scoredGrid, orientation).map((g) => ({
+      const generated = isVennGrid(scoredGrid)
+        ? (() => {
+            // VENN: every value — regions plus the universal value — on ONE line.
+            const cellKeys = vennValueKeys(scoredGrid);
+            const values = cellKeys.map((k) => vennCellValue(scoredGrid, k));
+            return [{ label: scoredGrid.label || "Venn diagram", cellKeys, values, equation: values.join("  ") }];
+          })()
+        : generateTableLines(scoredGrid, orientation);
+      const built = generated.map((g) => ({
         lineId: newId(),
         equation: g.equation ?? g.values.join("  "),
         fillers: g.values,
@@ -1710,6 +1722,16 @@ const FloatingNumbersPage = () => {
     [tableConfig, scoring.mode, scoring.marksPerLine],
   );
 
+  /** Move one Venn value onto another line of the same diagram (never a copy). */
+  const moveVennValueTo = useCallback((grid: TableGrid, key: string, targetLineId: string) => {
+    setLines((prev) => {
+      const moved = moveVennValue(prev, grid as any, key, targetLineId);
+      if (moved === prev) return prev;
+      dirtyRef.current = true;
+      return moved.map((l, i) => (l === prev[i] ? l : markTeacherEdited(l)));
+    });
+  }, []);
+
   const onTableCellClick = useCallback(
     (grid: TableGrid, key: string) => {
       const objId = grid.objId;
@@ -1730,6 +1752,11 @@ const FloatingNumbersPage = () => {
       const target = lines.find((l) => l.lineId === manualLineId && l.table?.objId === objId);
       if (!target) {
         toast({ title: "Pick a target first", description: 'Click "+ Add Line" (or Retention) before selecting cells.' });
+        return;
+      }
+      if (isVennGrid(grid)) {
+        // VENN: clicking a value MOVES it into the line being built.
+        moveVennValueTo(grid, key, target.lineId);
         return;
       }
       const existing = target.table?.cellKeys ?? [];
@@ -1767,7 +1794,7 @@ const FloatingNumbersPage = () => {
         ),
       );
     },
-    [tableConfig, retentionTable, manualLineId, lines, patchTableLines],
+    [tableConfig, retentionTable, manualLineId, lines, patchTableLines, moveVennValueTo],
   );
 
 
@@ -2127,6 +2154,11 @@ const FloatingNumbersPage = () => {
                     onToggleRetention={() => toggleRetentionMode(g.objId)}
                     onAddLine={() => addManualLine(g.grid, g.insertAt, g.items.length)}
                     onCellClick={(k) => onTableCellClick(g.grid, k)}
+                    vennLines={isVennGrid(g.grid) ? g.items
+                      .filter((it) => it.line.table?.orientation !== "subcell")
+                      .map((it, n) => ({ lineId: it.line.lineId, label: `Line ${n + 1}`, cellKeys: it.line.table?.cellKeys ?? [] }))
+                      : undefined}
+                    onMoveVennValue={(k, lineId) => moveVennValueTo(g.grid, k, lineId)}
                     graphScore={cfg.graphScore ?? normalizeGraphScore(g.grid.graphScore, g.grid.rows)}
                     onGraphScoreChange={(score) => setTableGraphScore(g.objId, score)}
                     graphAxes={cfg.graphAxes ?? normalizeGraphAxes(g.grid.graphAxes, g.grid.cols)}

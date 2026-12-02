@@ -15,6 +15,7 @@ import { samePlotPoint, unorderedPlot } from "@/lib/lessonnotes/assets/plotWorki
 import { canonicalLeaves, intervalEndpoint, matchesBestFit } from "@/lib/lessonnotes/assets/statsWorking";
 import { categoryKey } from "@/lib/lessonnotes/assets/classificationWorking";
 import { cellNumber } from "@/components/lessonnotes/extensions/visuals/smarttable/evaluator";
+import { isVennStructure } from "@/lib/lessonnotes/assets/vennWorking";
 
 export type TableGrid = NonNullable<FloatingTableRef["grid"]>;
 
@@ -36,6 +37,11 @@ export interface TableGroup {
    *  Children are numbered inside the branch (`T1.1`, `M1.1`, …). */
   tableIndex: number;
   branchPrefix: "T" | "M";
+  /** Venn only: the cells each member line owns, exactly as the teacher
+   *  grouped them on the Floating Numbers page (lineIdx -> cellKeys). A Venn
+   *  value can be moved between lines, so its line is not derived from the
+   *  grid's row/column. */
+  memberCellKeys?: Record<number, string[]>;
 }
 
 
@@ -79,6 +85,7 @@ export const buildTableGroups = (lines: ReservoirLine[]): TableGroup[] => {
         return;
       }
       existing.memberLineIdxs.push(idx);
+      if (existing.memberCellKeys) existing.memberCellKeys[idx] = [...(t.cellKeys ?? [])];
       for (const k of [...(t.retained ?? []), ...structural]) {
         if (!existing.retained.includes(k)) existing.retained.push(k);
       }
@@ -97,6 +104,9 @@ export const buildTableGroups = (lines: ReservoirLine[]): TableGroup[] => {
       tableIndex: branchNo,
       branchPrefix,
     };
+    if (isVennStructure((t.grid as any).structureId)) {
+      group.memberCellKeys = isSub ? {} : { [idx]: [...(t.cellKeys ?? [])] };
+    }
     byObj.set(t.objId, group);
     out.push(group);
   });
@@ -133,10 +143,16 @@ export const trackOf = (group: TableGroup, lineIdx: number): number | null => {
 const generatedLinesFor = (group: TableGroup) =>
   generateTableLines(group.grid, group.orientation === "column" ? "column" : "row");
 
+/** A Venn group whose lines carry the teacher's own cell grouping. Lines
+ *  saved before cell keys existed fall back to the grid's row. */
+const hasSavedVennMembership = (group: TableGroup): boolean =>
+  !!group.memberCellKeys && Object.values(group.memberCellKeys).some((keys) => keys.length > 0);
+
 /** Every cell the given member line owns, in reading order. */
 export const cellKeysForLine = (group: TableGroup, lineIdx: number): string[] => {
   const track = trackOf(group, lineIdx);
   if (track === null) return [];
+  if (hasSavedVennMembership(group)) return group.memberCellKeys![lineIdx] ?? [];
   const generated = generatedLinesFor(group)[track];
   if (generated?.cellKeys?.length) return generated.cellKeys;
   const { rows, cols } = group.grid;
@@ -149,6 +165,10 @@ export const cellKeysForLine = (group: TableGroup, lineIdx: number): string[] =>
 export const lineIdxForCell = (group: TableGroup, key: string): number | null => {
   const pos = parseCellKey(key);
   if (!pos) return null;
+  if (hasSavedVennMembership(group)) {
+    const owner = group.memberLineIdxs.find((idx) => (group.memberCellKeys?.[idx] ?? []).includes(key));
+    return owner ?? null;
+  }
   const generated = generatedLinesFor(group);
   const found = generated.findIndex((line) => line.cellKeys.some((cell) => {
     const at = parseCellKey(cell);

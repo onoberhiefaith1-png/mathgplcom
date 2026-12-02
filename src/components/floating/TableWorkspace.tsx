@@ -17,6 +17,8 @@ import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
 import { StructureStage, canRenderStructure } from "@/components/structures/StructureStage";
 import { renderMathInline } from "@/lib/notebook/mathRender";
 import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView";
+import { VennLineBoard, type VennLineSummary } from "@/components/floating/VennLineBoard";
+import { isVennGrid } from "@/lib/floating/vennLines";
 
 
 interface Props {
@@ -40,6 +42,9 @@ interface Props {
   onGraphScoreChange?: (score: GraphScore) => void;
   graphAxes?: GraphAxes;
   onGraphAxesChange?: (axes: GraphAxes) => void;
+  /** Venn only: the diagram's lines and the cells each owns. */
+  vennLines?: VennLineSummary[];
+  onMoveVennValue?: (key: string, lineId: string) => void;
   children?: React.ReactNode;
 }
 
@@ -61,8 +66,11 @@ const TableWorkspace = ({
   onGraphScoreChange,
   graphAxes,
   onGraphAxesChange,
+  vennLines,
+  onMoveVennValue,
   children,
 }: Props) => {
+  const isVenn = isVennGrid(grid);
   const savedAxes = graphAxes ?? normalizeGraphAxes(grid.graphAxes, grid.cols);
   const [draftAxes, setDraftAxes] = useState<{ xCol: number | null; yCol: number | null }>({
     xCol: savedAxes?.xCol ?? null,
@@ -151,7 +159,7 @@ const TableWorkspace = ({
           {stepNo ? `${stepNo} · ` : ""}{grid.label} workspace
         </span>
 
-        <div className="inline-flex rounded-md overflow-hidden border border-foreground/20 ml-1">
+        {!isVenn && <div className="inline-flex rounded-md overflow-hidden border border-foreground/20 ml-1" data-orientation-controls>
           <button
             onClick={() => onOrientationChange("row")}
             data-orientation="row"
@@ -183,7 +191,7 @@ const TableWorkspace = ({
           >
             <Calculator className="h-3 w-3" /> Subcell
           </button>}
-        </div>
+        </div>}
 
         <button
           onClick={onGenerate}
@@ -274,7 +282,16 @@ const TableWorkspace = ({
               cells={grid.cells}
             />
           </div>
-          {!isNumberBaseAddition(grid.structureAttrs) && (
+          {isVenn && vennLines ? (
+            <VennLineBoard
+              grid={grid}
+              lines={vennLines}
+              retained={retained}
+              retentionMode={retentionMode}
+              onRetain={onCellClick}
+              onMove={(k, lineId) => onMoveVennValue?.(k, lineId)}
+            />
+          ) : !isNumberBaseAddition(grid.structureAttrs) && (
           <div className="mt-3 space-y-1.5" data-structure-value-grid>
             {grid.cells.map((row, r) => {
               const pick = row
@@ -310,7 +327,7 @@ const TableWorkspace = ({
             })}
           </div>
           )}
-          <p className="mt-2 text-[11px] text-foreground/55 italic">{hint}</p>
+          {!isVenn && <p className="mt-2 text-[11px] text-foreground/55 italic">{hint}</p>}
         </div>
       ) : (
       /* Grid */

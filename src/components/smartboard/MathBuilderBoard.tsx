@@ -5,7 +5,17 @@
 // StructureStage / SmartCell typing path on the student board.
 
 import type { CSSProperties, ReactNode } from "react";
-import { cellKey } from "@/lib/floating/tableGrid";
+import { cellKey, parseCellKey } from "@/lib/floating/tableGrid";
+import { VennDiagramSvg } from "@/components/lessonnotes/extensions/visuals/mathBuilders/VennDiagramSvg";
+import {
+  VENN_REGIONS,
+  VENN_SPOTS,
+  VENN_UNIVERSAL_KEY,
+  normalizeVennShading,
+  parseVennUniversal,
+  vennNames,
+  vennRegionLabel,
+} from "@/lib/lessonnotes/assets/vennWorking";
 import { expectedCellValue, isRetained, type TableEntries, type TableGroup } from "@/lib/smartboard/tableActivity";
 import { isNumberBaseAddition, type WorkingRow } from "@/lib/lessonnotes/assets/verticalWorking";
 
@@ -16,6 +26,9 @@ interface Props {
   editable?: boolean;
   ink?: string;
   onFocus: (key: string) => void;
+  /** Cells the existing table grading marks correct (attribute only: the
+   *  writing never changes colour; completion shows on the coin). */
+  correctKeys?: ReadonlySet<string>;
 }
 
 const PLACE_10 = ["Units", "Tens", "Hundreds", "Thousands", "Ten thousands", "Hundred thousands", "Millions"];
@@ -299,6 +312,76 @@ function KeySkin({ group, entries, sensorCell, editable, onFocus, kind }: Props 
   );
 }
 
+/** VENN (NB-27): the real diagram — rectangle, two circles, set names,
+ *  universal label and the teacher's shading — with one placeholder at each
+ *  region's value spot. The drawing is a fixed-aspect block in normal flow,
+ *  so it reserves its own height and never overlaps the lines around it. */
+function VennSkin({ group, entries, sensorCell, editable, onFocus, correctKeys }: Props) {
+  const attrs = (group.grid.structureAttrs ?? {}) as Record<string, unknown>;
+  const names = vennNames(attrs);
+  const shading = normalizeVennShading(attrs.shading);
+  const universal = parseVennUniversal(attrs.universal);
+  const hasUniversalCell = (group.grid.cells?.[0]?.length ?? 0) > 4;
+  const placeholder = (k: string) => {
+    const retained = isRetained(group, k);
+    const value = cellValue(group, entries, k);
+    const sensor = sensorCell === k;
+    const at = parseCellKey(k);
+    const region = at ? VENN_REGIONS[at.c] : undefined;
+    return (
+      <button
+        type="button"
+        key={k}
+        data-sb-cell={k}
+        data-sb-filled={value.trim() ? "1" : "0"}
+        data-sb-sensor={sensor ? "1" : undefined}
+        data-sb-locked={retained ? "1" : "0"}
+        data-sb-hit="1"
+        data-correct-cell={correctKeys?.has(k) ? "1" : undefined}
+        aria-label={k === VENN_UNIVERSAL_KEY ? "Universal set" : region ? vennRegionLabel(region, names) : k}
+        onPointerDown={(e) => selectCell(e, editable !== false, retained, k, onFocus)}
+        onClick={(e) => selectCell(e, editable !== false, retained, k, onFocus)}
+        className="inline-flex items-center justify-center rounded-sm tabular-nums"
+        style={{
+          minWidth: "2.25rem",
+          height: "1.9rem",
+          padding: "0 6px",
+          border: `1px solid ${sensor ? "hsl(40 85% 55%)" : "currentColor"}`,
+          outline: sensor ? "2px solid hsl(40 85% 55%)" : "none",
+          background: sensor ? "hsla(40, 85%, 55%, 0.16)" : "hsla(0, 0%, 100%, 0.7)",
+          color: "inherit",
+          cursor: retained || editable === false ? "default" : "pointer",
+          touchAction: "manipulation",
+        }}
+      >
+        {value || "\u00A0"}
+      </button>
+    );
+  };
+  const regionKeys = [0, 1, 2, 3].map((c) => cellKey(0, c));
+  return (
+    <div className="relative block w-[30rem] max-w-full" style={{ aspectRatio: "2 / 1" }} data-builder-skin="venn">
+      <VennDiagramSvg
+        names={names}
+        shading={shading}
+        universalText={hasUniversalCell ? undefined : universal.label || undefined}
+        className="absolute inset-0 h-full w-full"
+      />
+      {regionKeys.map((k) => (
+        <span key={k} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: VENN_SPOTS[k].x + "%", top: VENN_SPOTS[k].y + "%" }}>
+          {placeholder(k)}
+        </span>
+      ))}
+      {hasUniversalCell && (
+        <span className="absolute inline-flex items-center gap-1" style={{ right: "3%", top: "5%" }} data-venn-universal-slot>
+          <span>{universal.prefix || "ξ ="}</span>
+          {placeholder(VENN_UNIVERSAL_KEY)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function TreeSkin(props: Props) {
   const { group, entries, sensorCell, editable, onFocus } = props;
   const attrs = (group.grid.structureAttrs ?? {}) as Record<string, any>;
@@ -318,6 +401,7 @@ export function MathBuilderBoard({
   editable = true,
   ink,
   onFocus,
+  correctKeys,
 }: Props) {
   const structureId = String((group.grid as { structureId?: string }).structureId ?? "");
   const kind = String(group.grid.structureAttrs?.mathBuilder ?? structureId);
@@ -328,7 +412,10 @@ export function MathBuilderBoard({
   const isChart = structureId === "builderbar" || structureId === "builderpie" || kind === "barChart" || kind === "pieChart";
   const isTree = structureId === "builderfactortree";
 
-  const body = isVertical && Array.isArray(group.grid.structureAttrs?.rows)
+  const isVenn = structureId === "buildervenn";
+  const body = isVenn
+    ? <VennSkin group={group} entries={entries} sensorCell={sensorCell} editable={editable !== false} onFocus={onFocus} correctKeys={correctKeys} />
+    : isVertical && Array.isArray(group.grid.structureAttrs?.rows)
     ? <VerticalSkin group={group} entries={entries} sensorCell={sensorCell} editable={editable !== false} onFocus={onFocus} />
     : isChart
       ? <KeySkin group={group} entries={entries} sensorCell={sensorCell} editable={editable !== false} onFocus={onFocus} kind={structureId || kind} />

@@ -16,6 +16,7 @@
 // pipeline. The structure itself is never rebuilt — it is read, never redrawn.
 
 import { flattenObjectAttrs, type SolutionObject } from "@/lib/floating/solutionItems";
+import { vennGridRow, withVennUniversalValue } from "@/lib/lessonnotes/assets/vennWorking";
 import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
 
 export interface StructureGrid {
@@ -295,7 +296,7 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
       const count = id === "buildervenn" ? 4 : id === "builderprobability" ? 6 :
         id === "buildermapping" ? a.domain?.length || 2 : id === "builderfactortree" ? a.parents?.length || 3 : id === "builderplot" ? values.length || 3 :
         Array.isArray(a.labels) && a.labels.length ? Math.min(id === "builderclassification" ? 20 : 12, a.labels.length) : 3;
-      const data = Array.from({ length: count }, (_, i) => values[i] ?? "");
+      const data = id === "buildervenn" ? vennGridRow(a) : Array.from({ length: count }, (_, i) => values[i] ?? "");
       const cells = id === "buildervenn" ? [data] : id === "builderprobability"
         ? [data.slice(0, 2), data.slice(2, 4), data.slice(4)] : data.map((value) => [value]);
       const cols = cells[0].length;
@@ -374,8 +375,11 @@ export const attrsWithGrid = (
     case "builderbar":
     case "builderpie":
       return { ...flatAttrs, values: cells.map((_, r) => at(r, 0)) };
-    case "buildervenn":
-      return { ...flatAttrs, values: Array.from({ length: 4 }, (_, c) => at(0, c)) };
+    case "buildervenn": {
+      const next: Record<string, any> = { ...flatAttrs, values: Array.from({ length: 4 }, (_, c) => at(0, c)) };
+      if ((cells?.[0]?.length ?? 0) > 4) next.universal = withVennUniversalValue(flatAttrs.universal, at(0, 4));
+      return next;
+    }
     case "placevaluechart": {
       const wholeLen = Array.isArray(attrs.wholeHeaders) && attrs.wholeHeaders.length
         ? attrs.wholeHeaders.length
