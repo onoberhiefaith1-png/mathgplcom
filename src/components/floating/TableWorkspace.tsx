@@ -12,13 +12,15 @@ import { Plus, RefreshCw, Lock, Rows3, Columns3, Calculator } from "lucide-react
 import type { TableGrid, TableOrientation } from "@/lib/floating/tableGrid";
 import { AxisPicker, GraphScoreFields } from "@/components/lessonnotes/math-tools/TableGraphControls";
 import { normalizeGraphAxes, normalizeGraphScore, type GraphAxes, type GraphScore } from "@/lib/lessonnotes/tableGraph";
-import { cellKey, isMathBuilderActivity, subcellExpr } from "@/lib/floating/tableGrid";
+import { cellKey, isMathBuilderActivity, parseCellKey, subcellExpr } from "@/lib/floating/tableGrid";
 import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
 import { StructureStage, canRenderStructure } from "@/components/structures/StructureStage";
 import { renderMathInline } from "@/lib/notebook/mathRender";
 import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView";
 import { VennLineBoard, type VennLineSummary } from "@/components/floating/VennLineBoard";
 import { isVennGrid } from "@/lib/floating/vennLines";
+import { isLongDivisionActivity } from "@/lib/lessonnotes/assets/divisionWorking";
+import { DivisionSkin } from "@/components/smartboard/MathBuilderBoard";
 
 
 interface Props {
@@ -71,6 +73,7 @@ const TableWorkspace = ({
   children,
 }: Props) => {
   const isVenn = isVennGrid(grid);
+  const isDivision = isLongDivisionActivity(grid.structureId, grid.structureAttrs);
   const savedAxes = graphAxes ?? normalizeGraphAxes(grid.graphAxes, grid.cols);
   const [draftAxes, setDraftAxes] = useState<{ xCol: number | null; yCol: number | null }>({
     xCol: savedAxes?.xCol ?? null,
@@ -273,7 +276,15 @@ const TableWorkspace = ({
       {/* Smart Structure — the teacher's own layout, preserved exactly. The
           static layer (bracket, rules, divider, alignment) is drawn by the
           asset itself; only the editable cells are pickable, as chips. */}
-      {grid.structureId && canRenderStructure(grid.structureId) ? (
+      {isDivision && !subMode ? (
+        <div className="px-3 py-3 overflow-x-auto math-builder-paper">
+          <DivisionSkin grid={grid} valueAt={(key) => {
+            const cell = parseCellKey(key);
+            return cell ? grid.cells[cell.r]?.[cell.c] ?? "" : "";
+          }} retained={retainedSet} selected={activeSet} editable onFocus={onCellClick} />
+          <p className="mt-2 text-[11px] text-foreground/55 italic">{hint}</p>
+        </div>
+      ) : grid.structureId && canRenderStructure(grid.structureId) ? (
         <div className="px-3 py-3 overflow-x-auto">
           <div className="rounded-md bg-[hsl(38_30%_96%)] p-3">
             <StructureStage

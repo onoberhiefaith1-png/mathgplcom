@@ -171,7 +171,7 @@ import { mergeSavedLineOwners, sanitizeLineOwners, type LineOwners } from "@/lib
 import { asciiWithCaret, rowToGameMirror } from "@/lib/smartboard/rowCaret";
 import { canGameMoveVertical, gameMoveVertical, newSlotEntry } from "@/lib/smartboard/gameSensor";
 import { type LineBulb } from "./LineStatusRail";
-import { cellKey, holdNumberBaseAdditionTokens, isMathBuilderActivity, isTableObjectEvent } from "@/lib/floating/tableGrid";
+import { cellKey, holdStructureTokens, isMathBuilderActivity, isTableObjectEvent } from "@/lib/floating/tableGrid";
 import { onPlaceFloatingToken } from "@/lib/smartboard/placeFloatingToken";
 import { SmartLineLayer, type SmartLine, newSmartLine } from "./SmartLineLayer";
 import { BoxLayer, type MagnetBox, newMagnetBox } from "./BoxLayer";
@@ -3697,9 +3697,8 @@ const PresentationView = ({
   const tableSensorSeededRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!activeTableGroup) return;
-    // Number-base addition: every value cell stays blank, with no sensor and
-    // no floating-number group, until the student lands on a cell themselves.
-    if (holdNumberBaseAdditionTokens(activeTableGroup.grid.structureAttrs, null)) return;
+    // Some structures let the student choose the first placement themselves.
+    if (holdStructureTokens(activeTableGroup.grid, null)) return;
     const objId = activeTableGroup.objId;
     if (tableSensorSeededRef.current.has(objId)) return;
     tableSensorSeededRef.current.add(objId);
@@ -3946,6 +3945,7 @@ const PresentationView = ({
       // A placed, expanded table is enough — don't drop a chip just because
       // the workspace flag has not caught up after a cell tap.
       if (openTableObjId !== activeTableGroup.objId && !activeTablePlaced) return false;
+      if (holdStructureTokens(activeTableGroup.grid, tableSensorCell)) return true;
       const key = tableSensorCell
         ?? firstOpenCell(activeTableGroup, activeTableEntries, activeLineIdx);
       if (!key || isRetained(activeTableGroup, key)) return false;
@@ -8672,7 +8672,7 @@ const PresentationView = ({
                     insertFractionAtSensor(p);
                   }}
                   activeLineIdx={hasGuidedLines ? curLineIdx : undefined}
-                  holdTokens={!!activeTableGroup && holdNumberBaseAdditionTokens(activeTableGroup.grid.structureAttrs, tableSensorCells[activeTableGroup.objId])}
+                  holdTokens={!!activeTableGroup && holdStructureTokens(activeTableGroup.grid, tableSensorCells[activeTableGroup.objId])}
                   consumedAbsIdx={consumedAbsIdx}
                   /* Live classroom: one shared floating workspace. The editing
                      client publishes its arrangement and strip state; every

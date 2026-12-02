@@ -5,6 +5,9 @@ export interface DivisionWorking {
   rows: WorkingRow[];
   givenCells: string[];
   divisorCoefficients?: string[];
+  divisorColumns?: number;
+  divisorExpression?: string;
+  dividendExpression?: string;
 }
 
 const blank = (width: number) => Array<string>(width).fill("");
@@ -15,7 +18,7 @@ const signedInteger = (value: string) => /^-?\d{1,5}$/.test(value);
 const coefficientsOf = (value: string | undefined) =>
   (value ?? "").split("|").map((coefficient) => coefficient.trim().replace(/−/g, "-"));
 
-function polynomialText(coefficients: bigint[]): string {
+export function polynomialText(coefficients: bigint[]): string {
   return coefficients.flatMap((value, index) => {
     if (!value) return [];
     const power = coefficients.length - 1 - index;
@@ -26,6 +29,9 @@ function polynomialText(coefficients: bigint[]): string {
 }
 
 function polynomialDivision(params: Record<string, string>): DivisionWorking | null {
+  if (!params.dividend?.includes("|") || !params.divisor?.includes("|")) {
+    return polynomialExpressionWorking(params);
+  }
   const dividend = coefficientsOf(params.dividend);
   const divisor = coefficientsOf(params.divisor);
   if (dividend.length < 2 || dividend.length > 12 || divisor.length < 2 || divisor.length > 12 ||
@@ -64,6 +70,122 @@ function polynomialDivision(params: Record<string, string>): DivisionWorking | n
     ],
     givenCells: Array.from({ length: width + 1 }, (_, index) => "1:" + index),
   };
+}
+
+function parsePolynomial(source = "") {
+  const text = source.replace(/−/g, "-").replace(/\s+/g, "")
+    .replace(/([_^])\{(\d+)\}/g, "$1$2")
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (power) => "^" + [...power].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(d)).join(""));
+  const terms = text.match(/[+-]?[^+-]+/g) ?? [];
+  if (!terms.length || terms.join("") !== text) return null;
+  const coefficients = Array<bigint>(12).fill(0n);
+  let variable = "";
+  for (const term of terms) {
+    const match = /^([+-]?)(\d{0,5})([a-z](?:_\d{1,3})?)?(?:\^(\d{1,2}))?$/i.exec(term);
+    if (!match || (!match[2] && !match[3]) || (!match[3] && match[4])) return null;
+    const [, sign, digits, name, exponent] = match;
+    const power = name ? Number(exponent ?? 1) : 0;
+    if (power >= coefficients.length || (name && variable && name !== variable)) return null;
+    if (name) variable = name;
+    coefficients[power] += (sign === "-" ? -1n : 1n) * BigInt(digits || "1");
+  }
+  let degree = coefficients.length - 1;
+  while (degree > 0 && !coefficients[degree]) degree--;
+  return { coefficients: coefficients.slice(0, Math.max(1, degree + 1)).reverse(), variable };
+}
+
+const abs = (value: bigint) => value < 0n ? -value : value;
+const gcd = (a: bigint, b: bigint): bigint => b === 0n ? abs(a) : gcd(b, a % b);
+
+function expressionTerm(value: bigint, scale: bigint, power: number, variable: string, leading: boolean) {
+  const common = gcd(value, scale);
+  const a = abs(value) / common;
+  const b = scale / common;
+  const sign = value < 0n ? "-" : leading ? "" : "+";
+  const coefficient = b !== 1n ? `\\frac{${a}}{${b}}` : power && a === 1n ? "" : String(a);
+  return sign + coefficient + (power ? variable + (power > 1 ? "^{" + power + "}" : "") : "");
+}
+
+function polynomialExpressionWorking(params: Record<string, string>): DivisionWorking | null {
+  const top = parsePolynomial(params.dividend);
+  const bottom = parsePolynomial(params.divisor);
+  if (!top || !bottom || !bottom.coefficients[0] || top.coefficients.length < bottom.coefficients.length ||
+    (top.variable && bottom.variable && top.variable !== bottom.variable)) return null;
+  const variable = (top.variable || bottom.variable || "x").replace(/_(\d+)/, "_{$1}");
+  const denominator = bottom.coefficients;
+  const remaining = [...top.coefficients];
+  const width = remaining.length;
+  const quotient = blank(width);
+  const work: WorkingRow[] = [];
+  const terms = (values: bigint[], scale = 1n) => {
+    let leading = true;
+    return values.map((value, index) => {
+      if (!value) return "";
+      const term = expressionTerm(value, scale, values.length - 1 - index, variable, leading);
+      leading = false;
+      return term;
+    });
+  };
+  const divisor = terms(denominator).filter(Boolean);
+  const dividend = terms(remaining);
+  let scale = 1n;
+  let first = true;
+  for (let index = 0; index <= width - denominator.length; index++) {
+    if (!remaining[index]) continue;
+    if (work.length) work.push({ role: "Bring down", rule: true, values: [...blank(divisor.length), ...terms(remaining, scale)] });
+    const lead = denominator[0];
+    const multiplier = abs(lead) / gcd(remaining[index], lead);
+    const factor = remaining[index] * multiplier / lead;
+    scale *= multiplier;
+    quotient[index] = expressionTerm(factor, scale, width - denominator.length - index, variable, first);
+    first = false;
+    for (let c = 0; c < remaining.length; c++) remaining[c] *= multiplier;
+    const product = Array<bigint>(width).fill(0n);
+    for (const [offset, coefficient] of denominator.entries()) {
+      product[index + offset] = coefficient * factor;
+      remaining[index + offset] -= product[index + offset];
+    }
+    work.push({ role: "Subtract", symbol: "−", values: [...blank(divisor.length), ...terms(product, scale)] });
+  }
+  if (first) quotient[width - 1] = "0";
+  if (!dividend.some(Boolean)) dividend[width - 1] = "0";
+  const remainder = terms(remaining, scale);
+  if (!remainder.some(Boolean)) remainder[width - 1] = "0";
+  return {
+    radix: 10,
+    divisorColumns: divisor.length,
+    divisorExpression: divisor.join(""),
+    dividendExpression: dividend.join(""),
+    rows: [
+      { role: "Quotient", values: [...blank(divisor.length), ...quotient] },
+      { role: "Dividend", values: [...divisor, ...dividend] },
+      ...work,
+      { role: "Remainder", rule: work.length > 0, values: [...blank(divisor.length), ...remainder] },
+    ],
+    givenCells: [],
+  };
+}
+
+/** Shared digit working for the lesson-note editor and the AI builder. */
+export function longDivisionLayout(dividend: string, divisor: string) {
+  if (!/^\d{1,24}$/.test(dividend) || !/^\d{1,15}$/.test(divisor)) return null;
+  const value = BigInt(divisor);
+  if (!value) return null;
+  const working = divisionWorking("longDivision", { dividend, divisor, base: "10" });
+  if (!working) return null;
+  const padding = blank(Math.max(0, 3 - dividend.length));
+  const [quotient, , ...steps] = working.rows;
+  return {
+    divisor: String(value),
+    dividendDigits: [...padding, ...dividend],
+    quotientDigits: [...padding, ...quotient.values.slice(1)],
+    workingRows: steps.map((row) => [...padding, ...row.values.slice(1)]),
+    showWorking: true,
+  };
+}
+
+export function isLongDivisionActivity(structureId?: string | null, attrs?: Record<string, unknown> | null) {
+  return structureId === "longdivision" || attrs?.mathBuilder === "polynomialLongDivision";
 }
 
 export function divisionWorking(kind: string, params: Record<string, string>): DivisionWorking | null {

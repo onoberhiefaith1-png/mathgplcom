@@ -19,6 +19,8 @@ import {
 } from "@/lib/lessonnotes/assets/vennWorking";
 import { expectedCellValue, isRetained, type TableEntries, type TableGroup } from "@/lib/smartboard/tableActivity";
 import { isNumberBaseAddition, type WorkingRow } from "@/lib/lessonnotes/assets/verticalWorking";
+import { isLongDivisionActivity } from "@/lib/lessonnotes/assets/divisionWorking";
+import { renderMathInline } from "@/lib/notebook/mathRender";
 
 interface Props {
   group: TableGroup;
@@ -76,6 +78,7 @@ function ValueCell({
   style,
   invisible,
   compact,
+  divisionLabel,
 }: {
   cell: string;
   value: string;
@@ -87,6 +90,7 @@ function ValueCell({
   style?: CSSProperties;
   invisible?: boolean;
   compact?: boolean;
+  divisionLabel?: string;
 }) {
   const hideBox = invisible && !sensor;
   return (
@@ -99,11 +103,14 @@ function ValueCell({
       data-sb-carry={compact ? "1" : undefined}
       onPointerDown={(e) => selectCell(e, editable, retained, cell, onFocus)}
       onClick={(e) => selectCell(e, editable, retained, cell, onFocus)}
+      onPointerEnter={divisionLabel ? (e) => {
+        if (e.pointerType === "mouse" && editable && !retained) onFocus(cell);
+      } : undefined}
       className="p-0 text-center tabular-nums"
       style={{
-        borderWidth: hideBox ? 0 : boardHairline(0.04),
-        borderStyle: "solid",
-        borderColor: sensor ? "hsl(40 85% 55%)" : hideBox ? "transparent" : "currentColor",
+        borderWidth: divisionLabel ? undefined : hideBox ? 0 : boardHairline(0.04),
+        borderStyle: divisionLabel ? undefined : "solid",
+        borderColor: divisionLabel ? undefined : sensor ? "hsl(40 85% 55%)" : hideBox ? "transparent" : "currentColor",
         outline: sensor ? `${boardHairline(0.06)} solid hsl(40 85% 55%)` : "none",
         outlineOffset: sensor ? -1 : undefined,
         background: sensor ? "hsla(40, 85%, 55%, 0.16)" : "transparent",
@@ -120,8 +127,87 @@ function ValueCell({
         ...style,
       }}
     >
-      {children ?? (value || "\u00A0")}
+      {divisionLabel && editable && !retained ? (
+        <button type="button" aria-label={divisionLabel + (value ? ", " + value : ", blank")}
+          className="block min-h-[1.4em] w-full text-inherit"
+          onFocus={() => onFocus(cell)}>
+          {children ?? (value || "\u00A0")}
+        </button>
+      ) : children ?? (value || "\u00A0")}
     </td>
+  );
+}
+
+export function DivisionSkin({ grid, valueAt, sensorCell, editable, onFocus, retained, selected }: {
+  grid: TableGroup["grid"];
+  valueAt: (key: string) => string;
+  sensorCell?: string | null;
+  editable: boolean;
+  onFocus: (key: string) => void;
+  retained: ReadonlySet<string>;
+  /** The author can select values directly in the division layout. */
+  selected?: ReadonlySet<string>;
+}) {
+  const attrs = grid.structureAttrs;
+  const polynomial = attrs?.mathBuilder === "polynomialLongDivision";
+  const rows = polynomial && Array.isArray(attrs?.rows) ? attrs.rows as WorkingRow[] : [];
+  const divisorColumns = polynomial ? Number(attrs?.divisorColumns) || 1 : 1;
+  const fixed = new Set(grid.staticCells ?? []);
+  const widths = Array.from({ length: grid.cols }, (_, c) => Math.max(
+    polynomial ? 3.5 : 2.25,
+    ...grid.cells.map((row) => (row[c] ?? "").replace(/\\frac|[{}_\^]/g, "").length + 1.5),
+  ));
+  const rule = `${boardHairline(0.07)} solid currentColor`;
+  return (
+    <table data-division-layout={polynomial ? "polynomialLongDivision" : "longDivision"}
+      aria-label={grid.label} className="border-collapse tabular-nums" style={{ fontSize: "1em" }}>
+      <tbody>
+        {grid.cells.map((row, r) => {
+          const role = rows[r]?.role ?? (r === 0 ? "Quotient" : r === 1 ? "Dividend" : r === grid.rows - 1 ? "Remainder" : "Working row " + (r - 1));
+          const line = r === 1 || (polynomial ? rows[r]?.rule : r > 1 && r % 2 === 1 && attrs?.autoLine !== false);
+          const minus = polynomial ? rows[r]?.symbol : r > 1 && r % 2 === 0 && attrs?.autoMinus !== false ? "−" : "";
+          return (
+            <tr key={r} data-working-row={role}>
+              {row.map((_, c) => {
+                const key = cellKey(r, c);
+                const layout = {
+                  borderTop: line && c >= divisorColumns ? rule : undefined,
+                  borderLeft: r === 1 && c === divisorColumns ? rule : undefined,
+                  minWidth: widths[c] + "ch",
+                  whiteSpace: "nowrap" as const,
+                };
+                if (fixed.has(key)) return (
+                  <td key={key} style={layout} className="text-center">
+                    {c === divisorColumns - 1 && minus ? minus : "\u00A0"}
+                  </td>
+                );
+                const value = valueAt(key);
+                const label = r === 1 && c < divisorColumns ? `Divisor, term ${c + 1}` : `${role}, position ${c - divisorColumns + 1}`;
+                const content = polynomial && value ? renderMathInline(value, key, { nowrap: true }) : value;
+                if (selected) return (
+                  <td key={key} style={layout} className="text-center">
+                    <button type="button" aria-label={label + ", " + value}
+                      aria-pressed={selected.has(key) || retained.has(key)}
+                      onClick={() => onFocus(key)}
+                      className={`min-h-8 min-w-full rounded px-1 ${retained.has(key) ? "bg-emerald-100" : selected.has(key) ? "bg-amber-200" : "hover:bg-amber-100"}`}>
+                      {content}
+                    </button>
+                  </td>
+                );
+                return (
+                  <ValueCell key={key} cell={key} value={value} sensor={sensorCell === key}
+                    retained={retained.has(key)} editable={editable} onFocus={onFocus}
+                    invisible divisionLabel={label}
+                    style={layout}>
+                    {content || undefined}
+                  </ValueCell>
+                );
+              })}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -423,7 +509,10 @@ export function MathBuilderBoard({
   const isTree = structureId === "builderfactortree";
 
   const isVenn = structureId === "buildervenn";
-  const body = isVenn
+  const body = isLongDivisionActivity(structureId, group.grid.structureAttrs)
+    ? <DivisionSkin grid={group.grid} valueAt={(key) => cellValue(group, entries, key)} sensorCell={sensorCell}
+        editable={editable} onFocus={onFocus} retained={new Set(group.retained)} />
+    : isVenn
     ? <VennSkin group={group} entries={entries} sensorCell={sensorCell} editable={editable !== false} onFocus={onFocus} correctKeys={correctKeys} />
     : isVertical && Array.isArray(group.grid.structureAttrs?.rows)
     ? <VerticalSkin group={group} entries={entries} sensorCell={sensorCell} editable={editable !== false} onFocus={onFocus} />

@@ -99,6 +99,10 @@ describe("Math Builders", () => {
     ]);
     const zero = objectFromExample('[[tool:mathBuilder kind="longDivision" divisor="5" dividend="1005"]]');
     expect(zero.attrs.attrs.quotientDigits).toEqual(["", "2", "0", "1"]);
+    const grid = gridFromObject(object)!;
+    expect(defaultRetainedCells(grid)).toEqual([]);
+    expect(generateTableLines(grid, "row")[1].values).toEqual(["24", "9", "3", "6"]);
+    expect(generateTableLines(grid, "column")[0].values).toEqual(["24"]);
   });
 
   it("adds a builder left as notes after an already-authored work line", () => {
@@ -203,6 +207,22 @@ describe("Math Builders", () => {
     expect(withRemainder.cells.at(-1)).toEqual(["", "", "", "2"]);
     const fractional = '[[tool:mathBuilder kind="polynomialLongDivision" dividend="1|0|1" divisor="2|1"]]';
     expect(splitDirectives(fractional).every((entry) => entry.kind === "text")).toBe(true);
+  });
+
+  it("captures typed polynomial terms in rows and columns, including powers and signed s terms", () => {
+    const input = '[[tool:mathBuilder kind="polynomialLongDivision" dividend="2s^3-3s^2+4s-7" divisor="s-2"]]';
+    const grid = gridFromObject(objectFromExample(input))!;
+    expect(defaultRetainedCells(grid)).toEqual([]);
+    expect(generateTableLines(grid, "row").map((line) => line.values)).toEqual([
+      ["2s^{2}", "+s", "+6"], ["s", "-2", "2s^{3}", "-3s^{2}", "+4s", "-7"],
+      ["2s^{3}", "-4s^{2}"], ["s^{2}", "+4s", "-7"], ["s^{2}", "-2s"],
+      ["6s", "-7"], ["6s", "-12"], ["5"],
+    ]);
+    expect(generateTableLines(grid, "column").find((line) => line.cellKeys.includes("5:4"))?.values)
+      .toEqual(["+6", "+4s", "+4s", "-2s", "6s", "6s"]);
+    const fraction = gridFromObject(objectFromExample('[[tool:mathBuilder kind="polynomialLongDivision" dividend="x^2+1" divisor="2x+1"]]'))!;
+    expect(fraction.cells[0].filter(Boolean)).toEqual(["\\frac{1}{2}x", "-\\frac{1}{4}"]);
+    expect(fraction.cells.at(-1)?.at(-1)).toBe("\\frac{5}{4}");
   });
 
   it("retains the factor-tree root and grades mapping destinations as labels", () => {

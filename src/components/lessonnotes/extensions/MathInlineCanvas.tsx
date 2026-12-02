@@ -97,6 +97,7 @@ interface Props {
   geoRefColor?: (objectId: string) => string;
   /** Hide the editor outline so table text looks like ordinary writing. */
   hideFocusRing?: boolean;
+  ariaLabel?: string;
 }
 
 
@@ -535,7 +536,7 @@ function moveVertical(root: Row, cursor: Cursor, dir: -1 | 1): Cursor {
 
 export function MathInlineCanvas({
   root, onChange, onBlur, focused, onFocus, entryPoint, entryCursor,
-  onExitLeft, onExitRight, onInsertObjectAsset, insertRequest, geoRefColor, suppressNativeKeyboard, hideFocusRing,
+  onExitLeft, onExitRight, onInsertObjectAsset, insertRequest, geoRefColor, suppressNativeKeyboard, hideFocusRing, ariaLabel = "Math editor",
 }: Props) {
   const [cursor, setCursor] = useState<Cursor>(
     () => entryCursor ?? { path: [], index: root.length },
@@ -1009,7 +1010,7 @@ export function MathInlineCanvas({
             if (pickerOpen.current) return;
             onBlur();
           }}
-          aria-label="Math editor"
+          aria-label={ariaLabel}
           inputMode={suppressNativeKeyboard ? "none" : undefined}
           readOnly={suppressNativeKeyboard || undefined}
           className="sr-only" data-math-hidden-input="1"

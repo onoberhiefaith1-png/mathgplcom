@@ -3,7 +3,7 @@
 // Escape → cancel. Used by every arithmetic structure (place-value,
 // long division, division ladder, base conversion, …) and the smart table.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { evaluate, formatNumber } from "./evaluator";
 
 interface Props {
@@ -20,6 +20,7 @@ interface Props {
   cellKey?: string;
   /** Board only: the cell is a selection target for floating numbers, not a typed input. */
   selectOnly?: boolean;
+  displayValue?: ReactNode;
 }
 
 export function SmartCell({
@@ -33,6 +34,7 @@ export function SmartCell({
   preserveText = false,
   cellKey,
   selectOnly = false,
+  displayValue,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [buffer, setBuffer] = useState(value);
@@ -97,7 +99,7 @@ export function SmartCell({
       }
       style={{ textAlign: align, minWidth, minHeight: "1.4em", display: "inline-block" }}
     >
-      {value || (placeholder ? <span className="text-foreground/25">{placeholder}</span> : null)}
+      {value ? (displayValue ?? value) : (placeholder ? <span className="text-foreground/25">{placeholder}</span> : null)}
     </button>
   );
 }

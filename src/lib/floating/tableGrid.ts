@@ -11,6 +11,7 @@ import { subRowsOf, type Row } from "@/lib/smartboard/mathTree";
 
 import { flattenObjectAttrs, type SolutionObject } from "@/lib/floating/solutionItems";
 import { isNumberBaseAddition } from "@/lib/lessonnotes/assets/verticalWorking";
+import { isLongDivisionActivity } from "@/lib/lessonnotes/assets/divisionWorking";
 import { structureGridFromObject } from "@/lib/floating/structureGrid";
 
 export type TableOrientation = "row" | "column" | "subcell";
@@ -131,6 +132,12 @@ export const holdNumberBaseAdditionTokens = (
   attrs: Record<string, unknown> | null | undefined,
   sensorCell: string | null | undefined,
 ): boolean => isNumberBaseAddition(attrs) && !sensorCell;
+
+export const holdStructureTokens = (
+  grid: Pick<TableGrid, "structureId" | "structureAttrs">,
+  sensorCell: string | null | undefined,
+): boolean => holdNumberBaseAdditionTokens(grid.structureAttrs, sensorCell) ||
+  (!sensorCell && isLongDivisionActivity(grid.structureId, grid.structureAttrs));
 
 /** Click/tap targets that belong to a Smart Table or Math Builder on the
  *  board. The writing surface must not also park the paper sensor on a
@@ -527,6 +534,7 @@ const isBaseConversionGrid = (grid: TableGrid): boolean =>
   grid.structureId === "baseconversion" || grid.structureAttrs?.mathBuilder === "baseConversion";
 
 const capturableKeys = (grid: TableGrid, keys: string[]): string[] => {
+  if (isLongDivisionActivity(grid.structureId, grid.structureAttrs)) return keys;
   const headings = new Set((grid.headers ?? []).map((h) => String(h ?? "").trim()).filter(Boolean));
   const skipBaseCol = isBaseConversionGrid(grid);
   return keys.filter((k) => {

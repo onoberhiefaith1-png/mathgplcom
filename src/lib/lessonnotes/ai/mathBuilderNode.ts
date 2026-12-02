@@ -2,45 +2,13 @@ import { plotWorking, seriesBarsWorking } from "@/lib/lessonnotes/assets/plotWor
 import { bestFitWorking, statsWorking } from "@/lib/lessonnotes/assets/statsWorking";
 import { branchingWorking, classificationWorking } from "@/lib/lessonnotes/assets/classificationWorking";
 import { factorTreeWorking, mappingWorking } from "@/lib/lessonnotes/assets/relationshipWorking";
-import { divisionWorking } from "@/lib/lessonnotes/assets/divisionWorking";
+import { divisionWorking, longDivisionLayout } from "@/lib/lessonnotes/assets/divisionWorking";
 import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
 import { mathBuilderById } from "@/lib/lessonnotes/assets/mathBuilders";
 
 const cells = (input?: string) => (input ?? "").split("|").map((value) => value.trim());
 const rows = (input?: string) => (input ?? "").split(";").map((row) => cells(row));
-const digits = (input?: string): string[] | null => input && /^\d{1,24}$/.test(input) ? [...input] : null;
 const integer = (value: string) => /^\d{1,15}$/.test(value);
-
-function longDivisionWorking(dividend: string[], divisor: bigint) {
-  const width = Math.max(3, dividend.length);
-  const quotientDigits = Array<string>(width).fill("");
-  const workingRows: string[][] = [];
-  let remainder = 0n;
-  let started = false;
-  for (const [index, digit] of dividend.entries()) {
-    const partial = remainder * 10n + BigInt(digit);
-    const quotientDigit = partial / divisor;
-    const last = index === dividend.length - 1;
-    if (!started && quotientDigit === 0n && !last) {
-      remainder = partial;
-      continue;
-    }
-    const column = width - dividend.length + index;
-    const alignAtColumn = (value: bigint) => {
-      const digits = [...String(value)];
-      return [...Array<string>(column + 1 - digits.length).fill(""), ...digits,
-        ...Array<string>(width - column - 1).fill("")];
-    };
-    quotientDigits[column] = String(quotientDigit);
-    if (started) workingRows.push(alignAtColumn(partial));
-    const product = quotientDigit * divisor;
-    workingRows.push(alignAtColumn(product));
-    remainder = partial - product;
-    if (last) workingRows.push(alignAtColumn(remainder));
-    started = true;
-  }
-  return { quotientDigits, workingRows };
-}
 
 const decimal = (value: string) => /^\d+(?:\.\d+)?$/.test(value);
 function probability(value: string): number {
@@ -130,15 +98,9 @@ export function mathBuilderNode(params: Record<string, string>) {
     attrs.axisLabel = params.axisLabel ?? "";
     attrs.colors = cells(params.colors);
   } else if (kind === "longDivision") {
-    const divisor = params.divisor ?? "";
-    const dividend = digits(params.dividend);
-    if (!integer(divisor) || BigInt(divisor) === 0n || !dividend) return null;
-    const layout = longDivisionWorking(dividend, BigInt(divisor));
-    attrs.divisor = divisor;
-    attrs.dividendDigits = [...Array<string>(layout.quotientDigits.length - dividend.length).fill(""), ...dividend];
-    attrs.quotientDigits = layout.quotientDigits;
-    attrs.workingRows = layout.workingRows;
-    attrs.givenCells = Array.from({ length: layout.quotientDigits.length + 1 }, (_, i) => "1:" + i);
+    const layout = longDivisionLayout(params.dividend ?? "", params.divisor ?? "");
+    if (!layout) return null;
+    Object.assign(attrs, layout, { givenCells: [] });
   } else {
     const divisors = cells(params.divisors);
     const values = rows(params.rows);
