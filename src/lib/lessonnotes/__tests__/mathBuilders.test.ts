@@ -218,6 +218,30 @@ describe("Math Builders", () => {
     expect(splitDirectives(invalid).every((entry) => entry.kind === "text")).toBe(true);
   });
 
+  it("grades unlabelled plot coordinates as an unordered set, consuming each expected point once", () => {
+    const plot = gridFromObject(objectFromExample('[[tool:mathBuilder kind="scatterPlot" points="1,2;3,4;5,6"]]'))!;
+    const group = { grid: plot, retained: ["0:0"] } as TableGroup;
+    const reversed = { "1:0": "(5.0, 6)", "2:0": "3,4" };
+    expect(isCellCorrect(group, reversed, "1:0")).toBe(true);
+    expect(isCellCorrect(group, reversed, "2:0")).toBe(true);
+    const duplicate = { "1:0": "(5,6)", "2:0": "(5,6)" };
+    expect(isCellCorrect(group, duplicate, "1:0")).toBe(true);
+    expect(isCellCorrect(group, duplicate, "2:0")).toBe(false);
+    expect(isCellCorrect(group, { "1:0": "(1,2)" }, "1:0")).toBe(false);
+  });
+
+  it("keeps stacked segments in separate cells and validates graph construction rules", () => {
+    const stack = gridFromObject(objectFromExample('[[tool:mathBuilder kind="stackedBarChart" categories="A|B" series="Year 1|Year 2" heights="4|7;3|6"]]'))!;
+    expect(stack.headers).toEqual(["Year 1", "Year 2"]);
+    expect(stack.cells).toEqual([["4","7"],["3","6"]]);
+    expect(stack.structureAttrs?.axisMax).toBeGreaterThanOrEqual(11);
+    for (const source of [
+      '[[tool:mathBuilder kind="ogive" points="0,0;1,9;2,4"]]',
+      '[[tool:mathBuilder kind="frequencyPolygon" points="3,2;2,1"]]',
+      '[[tool:mathBuilder kind="stackedBarChart" categories="A" series="S|T" heights="7|8" axisMax="10"]]',
+    ]) expect(splitDirectives(source).every(entry => entry.kind === "text")).toBe(true);
+  });
+
   it("rejects invalid parameter sets without inserting broken builders", () => {
     for (const directive of [
       '[[tool:mathBuilder kind="baseDivision" dividend="110" divisor="0" base="2"]]',
