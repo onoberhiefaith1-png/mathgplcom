@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { withoutQuestionEcho, releaseErasedNoteRows, keepSensorOnCurrentRow, firstSolutionEntry } from "../solutionFlow";
+import { withoutQuestionEcho, releaseErasedNoteRows, keepSensorOnCurrentRow, firstSolutionEntry, canAdvanceGuidedLine } from "../solutionFlow";
 import { noteForLine } from "@/lib/smartboard/boardWriter/noteSource";
 
 describe("Question and solution note separation", () => {
@@ -19,6 +19,17 @@ describe("Question and solution note separation", () => {
     expect(noteForLine({ ...source, notebook: withoutQuestionEcho(source.notebook, q) })).toBe("Add 5 to both sides.");
     expect(source.notebook).toContain(q);
   });
+  it("removes a leaked cost-price calculation from a saved teaching note", () => {
+    const saved = { notebook: [
+      "Compare with selling price = cost price + profit:",
+      "= (100 + 15)% of cost price",
+      "Selling price = 115% of cost price",
+      "Cost price = ₦34,500 ÷ 1.15",
+      "Therefore, the cost price is ₦30,000.",
+    ].join("\n") };
+    expect(noteForLine(saved)).toBe("Compare with selling price = cost price + profit:");
+  });
+
   it("does not erase a genuine first algebra step or its fragments", () => {
     const line = { equation: "3y - 5 = 10", fillers: ["3y", "-5", "=", "10"], notebook: "Add 5 to both sides." };
     const displayed = { ...line, notebook: withoutQuestionEcho(line.notebook, question) };
@@ -34,6 +45,28 @@ describe("Question and solution note separation", () => {
     expect(shown.noteObjects).toEqual([object]); expect(shown.notebook).toBe("");
   });
 });
+describe("Sequential Smart Board steps", () => {
+  const lines = [
+    { lineId: "intro", notebookOnly: true },
+    { lineId: "selling-price" },
+    { lineId: "profit" },
+    { lineId: "cost-price" },
+  ];
+
+  it("lets a student move past the notes then requires each earlier answer", () => {
+    const solved = new Set<string>();
+    const hasSolved = (_index: number, id: string) => solved.has(id);
+    expect(canAdvanceGuidedLine(lines, 0, 1, hasSolved)).toBe(true);
+    expect(canAdvanceGuidedLine(lines, 1, 2, hasSolved)).toBe(false);
+    solved.add("selling-price");
+    expect(canAdvanceGuidedLine(lines, 1, 2, hasSolved)).toBe(true);
+    expect(canAdvanceGuidedLine(lines, 1, 3, hasSolved)).toBe(false);
+    solved.add("profit");
+    expect(canAdvanceGuidedLine(lines, 2, 3, hasSolved)).toBe(true);
+    expect(canAdvanceGuidedLine(lines, 3, 1, hasSolved)).toBe(true);
+  });
+});
+
 describe("Erased note row reuse", () => {
   const ink = (row: string) => row.length > 0;
   it("makes an erased note row available to the writing sensor", () => {

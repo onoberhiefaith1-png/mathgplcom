@@ -11,7 +11,7 @@ import { startLessonWorkflow } from "@/lib/diagnostics/lessonWorkflow";
 // make as many separate selections as they want; each one becomes one
 // floating-number block, in the order they were made.
 //
-import { looksLikeMathOnly } from "@/lib/notebook/proseGuard";
+import { looksLikeWorkedSolutionRow } from "@/lib/notebook/proseGuard";
 // Undo / Redo (buttons + ⌘Z / ⇧⌘Z) revert highlight actions.
 
 import { tokenizerFor } from "@/lib/notebook/mathTokens";
@@ -146,9 +146,7 @@ export const restorePersistedHighlights = (
  *   • before the first highlight → a notebook-only first row
  *   • between highlight A and B → notebook for highlight A
  *   • after the final highlight → notebook for the final highlight */
-/** NOTE-PURITY LAW — see `@/lib/notebook/proseGuard`. Prose may quote
- *  mathematics and must be kept verbatim; only word-free math is rejected. */
-export const looksLikeMathLine = (line: string): boolean => looksLikeMathOnly(line);
+export const looksLikeMathLine = looksLikeWorkedSolutionRow;
 
 
 
@@ -182,7 +180,9 @@ export const recomputeNotebooks = (source: Highlight[], lines: string[]): Highli
   const posByKey = new Map(flat.map((t) => [`${t.line}:${t.tok}`, t.pos] as const));
   const chunk = (fromPos: number, toPos: number): string => {
     if (toPos < fromPos) return "";
-    const picked = flat.filter((t) => t.pos >= fromPos && t.pos <= toPos);
+    const picked = flat.filter((t) =>
+      t.pos >= fromPos && t.pos <= toPos && !looksLikeMathLine(lines[t.line]),
+    );
     const byLine = new Map<number, string[]>();
     for (const t of picked) {
       const arr = byLine.get(t.line) ?? [];

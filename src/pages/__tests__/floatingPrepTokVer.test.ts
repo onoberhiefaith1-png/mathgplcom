@@ -69,6 +69,21 @@ describe("Floating Preparation — tokenizer version follows the saved highlight
     expect(out.find((h) => h.uid === "u1")?.tokVer).toBeUndefined();
   });
 
+  it("keeps unhighlighted calculations out of the preceding step's note", () => {
+    const lines = [
+      "x = 100 + 15",
+      "Compare with selling price = cost price + profit:",
+      "= (100 + 15)% of cost price",
+      "Selling price = 115% of cost price",
+      "Cost price = ₦34,500 ÷ 1.15",
+    ];
+    const highlight = { groupId: 1, tokens: [tok(0, 0)], payload: "x", uid: "u1" };
+    const out = recomputeNotebooks([highlight] as H, lines);
+    expect(out.find((h) => h.uid === "u1")?.precedingNotebook).toBe(
+      "Compare with selling price = cost price + profit:",
+    );
+  });
+
   it("v2 highlights index the fraction as one token", () => {
     const lines = ["Find \\frac {3}{4} + 1"];
     // v2 tokens: Find | \frac {3}{4} | + | 1  -> highlight tok 1..3
