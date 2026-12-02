@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 
 const Graph3D = lazy(() => import("@/components/graphApp/Graph3D"));
 const SolidView = lazy(() => import("@/components/graphApp/SolidView"));
+const PolynomialDivisionGame = lazy(() => import("@/components/graphApp/PolynomialDivisionGame"));
 type Mode = "2D" | "3D" | "ND";
 let nextId = 1;
 
@@ -54,6 +55,7 @@ export default function GraphAppPage({ initialSnapshot, allowed, studentMode, sc
   const canEdit = allowed?.editEquations ?? true;
   const canTools = allowed?.tools ?? true;
   const canConsole = allowed?.console ?? true;
+  const [polynomialGameOpen, setPolynomialGameOpen] = useState(false);
   const [panel, setPanel] = useState<"matrices" | "calculus" | "saved" | "share" | "space" | "ode" | "problems" | "analysis" | "concept" | "journey" | "games" | ExploreTool | null>(null);
   const [solid, setSolid] = useState<Solid | null>(null);
   const [conceptId, setConceptId] = useState<string | null>(null);
@@ -188,6 +190,14 @@ export default function GraphAppPage({ initialSnapshot, allowed, studentMode, sc
     { id: "shapes", label: "Shapes", icon: Shapes, eq: "x^2 + y^2 + z^2 = 9" },
   ];
 
+  if (polynomialGameOpen && !studentMode) {
+    return (
+      <Suspense fallback={<div role="status" className="grid h-dvh place-items-center">Opening Polynomial Long Division…</div>}>
+        <PolynomialDivisionGame onBack={() => setPolynomialGameOpen(false)} />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="flex h-dvh flex-col gap-2 bg-muted p-2 text-foreground">
       {/* Top bar */}
@@ -241,7 +251,8 @@ export default function GraphAppPage({ initialSnapshot, allowed, studentMode, sc
         {(panel === "matrices" || panel === "calculus") && <LabToolsPanel key={panel} tab={panel} matrices={matrices} setMatrices={setMatrices} calculus={calculus} setCalculus={setCalculus} onPlot={plot} onPreview={onPreview} onClose={() => setPanel(null)} />}
         {panel === "concept" && conceptId && (() => { const concept = CONCEPTS.find(c => c.id === conceptId); return concept ? <ConceptPanel key={conceptId} concept={concept} onBuild={buildConcept} onClose={() => setPanel(null)} /> : null; })()}
         {panel === "journey" && <JourneyPanel userId={userId} onShow={showJourneyStep} onClose={() => setPanel(null)} />}
-        {panel === "games" && !studentMode && <CurriculumGamesPanel onClose={() => setPanel(null)} />}
+        {panel === "games" && !studentMode && <CurriculumGamesPanel onClose={() => setPanel(null)}
+          onOpenPolynomialDivision={() => setPolynomialGameOpen(true)} />}
         {panel === "problems" && <ProblemsPanel onPlot={plot} onClose={() => setPanel(null)} />}
         {panel === "ode" && <OdePanel onPlot={plot} onClose={() => setPanel(null)} />}
         {panel && EXPLORE_TOOLS.some(t => t[0] === panel) && <ExplorePanel tool={panel as ExploreTool} onPreview={onPreview} onClose={() => setPanel(null)} />}
