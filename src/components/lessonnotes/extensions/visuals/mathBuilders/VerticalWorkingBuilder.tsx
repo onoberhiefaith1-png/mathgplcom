@@ -101,12 +101,19 @@ export function VerticalWorkingBuilder({ attrs, onChange, selected, board }: Pro
               {row.values.map((value, c) => (
                 <span key={c} className="inline-flex items-baseline">
                   {c === decimalAt && <span className="w-2 text-center" aria-hidden="true">.</span>}
-                  <span className={COLUMN + " items-baseline"}>
+                  <span
+                    className={COLUMN + " items-baseline"}
+                    data-sb-cell={`${r}:${c}`}
+                    data-sb-filled={String(value).trim() ? "1" : "0"}
+                    data-sb-hit="1"
+                    style={{ touchAction: "manipulation" }}
+                  >
                     {/* The cell + any subscript stay in normal (non-flex) flow
                         so <sub> can sit on the digit's baseline. Flex ignores
                         vertical-align, which is why the base used to float. */}
                     <span className="inline">
                       <SmartCell value={value} preserveText={showSubscripts} cellKey={`${r}:${c}`}
+                        selectOnly={board}
                         ariaLabel={`${row.role}, ${standardColumns ? placeValues[c] + "s" : "place " + (width - c)}`}
                         onChange={(next) => editValue(r, c, next)} />
                     </span>

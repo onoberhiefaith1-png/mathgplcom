@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TableWorkspace from "./TableWorkspace";
 import { StructureStage } from "@/components/structures/StructureStage";
-import { generateTableLines, gridFromObject, type TableGrid } from "@/lib/floating/tableGrid";
+import { generateTableLines, gridFromObject, holdNumberBaseAdditionTokens, isTableObjectEvent, type TableGrid } from "@/lib/floating/tableGrid";
 import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
 import type { SolutionObject } from "@/lib/floating/solutionItems";
 
@@ -15,8 +15,8 @@ let root: Root;
 beforeEach(() => {
   dom = new JSDOM("<!DOCTYPE html><html><body></body></html>", { pretendToBeVisual: true });
   for (const key of [
-    "window", "document", "navigator", "HTMLElement", "HTMLButtonElement", "HTMLInputElement",
-    "HTMLTextAreaElement", "Node", "MouseEvent", "getComputedStyle", "requestAnimationFrame",
+    "window", "document", "navigator", "Element", "HTMLElement", "HTMLButtonElement", "HTMLInputElement",
+    "HTMLTextAreaElement", "Node", "MouseEvent", "PointerEvent", "TouchEvent", "getComputedStyle", "requestAnimationFrame",
     "innerHeight", "innerWidth",
   ] as const) vi.stubGlobal(key, (dom.window as any)[key]);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -142,5 +142,85 @@ describe("NB-22 number-base addition floating page and board cells", () => {
     const placed = document.querySelector<HTMLElement>('[data-sb-cell="1:1"]')!;
     expect(placed.getAttribute("data-sb-filled")).toBe("1");
     expect(placed.textContent).toContain("1");
+  });
+
+  const pointer = (type: string, target: EventTarget) => {
+    const EventCtor = (globalThis as any).PointerEvent ?? (globalThis as any).MouseEvent;
+    target.dispatchEvent(new EventCtor(type, { bubbles: true, cancelable: true, pointerType: "mouse" }));
+  };
+  const touchPointer = (type: string, target: EventTarget) => {
+    const EventCtor = (globalThis as any).PointerEvent ?? (globalThis as any).MouseEvent;
+    target.dispatchEvent(new EventCtor(type, { bubbles: true, cancelable: true, pointerType: "touch" }));
+  };
+
+  it("click or tap on a blank value cell selects it (mouse and touch)", async () => {
+    const grid = nbaGrid();
+    const empty = grid.cells.map((row) => row.map(() => ""));
+    const onCellFocus = vi.fn();
+    await act(async () => root.render(
+      <StructureStage
+        structureId="buildervertical"
+        structureAttrs={grid.structureAttrs ?? {}}
+        cells={empty}
+        editable
+        onCellFocus={onCellFocus}
+      />,
+    ));
+    const button = document.querySelector<HTMLElement>('[data-sb-cell="1:1"] button, button[data-sb-cell="1:1"]')
+      ?? document.querySelector<HTMLElement>('[data-sb-cell="1:1"]')!;
+    pointer("pointerdown", button);
+    expect(onCellFocus).toHaveBeenCalledWith("1:1");
+    onCellFocus.mockClear();
+    const hit = document.querySelector<HTMLElement>('[data-sb-hit][data-sb-cell="1:3"]')!;
+    expect(hit).not.toBeNull();
+    touchPointer("pointerdown", hit);
+    expect(onCellFocus).toHaveBeenCalledWith("1:3");
+    // Board cells stay buttons (no typed input) so the student picks a floating number.
+    expect(document.querySelector("[data-nba-board] input")).toBeNull();
+  });
+
+  it("opens the floating-number group for the clicked cell's row or column", async () => {
+    const grid = nbaGrid();
+    const rowLine = generateTableLines(grid, "row");
+    const colLine = generateTableLines(grid, "column");
+    const click = { r: 1, c: 1 };
+    expect(rowLine[click.r]?.values).toEqual(["1", "0", "1", "1"]);
+    const colGroup = colLine[click.c]?.values;
+    expect(colGroup?.length).toBeGreaterThan(0);
+    expect(holdNumberBaseAdditionTokens(grid.structureAttrs, null)).toBe(true);
+    expect(holdNumberBaseAdditionTokens(grid.structureAttrs, `${click.r}:${click.c}`)).toBe(false);
+  });
+
+  it("treats a cell click as a table event so the writing surface can leave it alone", async () => {
+    const grid = nbaGrid();
+    const empty = grid.cells.map((row) => row.map(() => ""));
+    const steal = vi.fn();
+    const onCellFocus = vi.fn();
+    const Wrapper = () => (
+      <div
+        data-board-scroll
+        onPointerDown={(e) => {
+          if (isTableObjectEvent(e.target)) return;
+          steal();
+        }}
+      >
+        <div data-sb-table-line>
+          <StructureStage
+            structureId="buildervertical"
+            structureAttrs={grid.structureAttrs ?? {}}
+            cells={empty}
+            editable
+            onCellFocus={onCellFocus}
+          />
+        </div>
+      </div>
+    );
+    await act(async () => root.render(<Wrapper />));
+    const hit = document.querySelector<HTMLElement>('[data-sb-hit][data-sb-cell="2:2"]')!;
+    pointer("pointerdown", hit);
+    expect(onCellFocus).toHaveBeenCalledWith("2:2");
+    expect(steal).not.toHaveBeenCalled();
+    expect(isTableObjectEvent(hit)).toBe(true);
+    expect(isTableObjectEvent(document.createElement("div"))).toBe(false);
   });
 });

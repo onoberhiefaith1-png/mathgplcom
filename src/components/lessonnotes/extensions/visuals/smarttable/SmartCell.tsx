@@ -18,6 +18,8 @@ interface Props {
   /** Smart Structure address (`r:c`). Lets the board map a click to a cell
    *  and lets the eraser clear exactly this value. */
   cellKey?: string;
+  /** Board only: the cell is a selection target for floating numbers, not a typed input. */
+  selectOnly?: boolean;
 }
 
 export function SmartCell({
@@ -30,6 +32,7 @@ export function SmartCell({
   ariaLabel,
   preserveText = false,
   cellKey,
+  selectOnly = false,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [buffer, setBuffer] = useState(value);
@@ -82,7 +85,11 @@ export function SmartCell({
       type="button"
       data-sb-cell={cellKey}
       data-sb-filled={value.trim() ? "1" : "0"}
-      onClick={(e) => { e.stopPropagation(); setBuffer(value); setEditing(true); }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (selectOnly) return;
+        setBuffer(value); setEditing(true);
+      }}
       aria-label={ariaLabel}
       className={
         "bg-transparent cursor-text hover:bg-foreground/5 rounded px-1 py-0 tabular-nums " +

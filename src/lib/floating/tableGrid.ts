@@ -132,6 +132,18 @@ export const holdNumberBaseAdditionTokens = (
   sensorCell: string | null | undefined,
 ): boolean => isNumberBaseAddition(attrs) && !sensorCell;
 
+/** Click/tap targets that belong to a Smart Table or Math Builder on the
+ *  board. The writing surface must not also park the paper sensor on a
+ *  nearby baseline, or the table workspace (and its floating numbers) is lost. */
+export const TABLE_OBJECT_POINTER_SELECTOR =
+  "[data-sb-table-line], [data-sb-table-object], [data-game-table-surface]";
+
+export const isTableObjectEvent = (target: EventTarget | null | undefined): boolean => {
+  const node = target as { closest?: (sel: string) => Element | null; parentElement?: HTMLElement | null } | null | undefined;
+  const el = node && typeof node.closest === "function" ? node : node?.parentElement ?? null;
+  return !!el?.closest?.(TABLE_OBJECT_POINTER_SELECTOR);
+};
+
 
 /** A grid that is really a single non-table object (diagram / graph / 3D /
  *  animation / image). Every object in a solution travels through the

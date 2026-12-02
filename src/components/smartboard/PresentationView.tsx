@@ -168,7 +168,7 @@ import { mergeSavedLineOwners, sanitizeLineOwners, type LineOwners } from "@/lib
 import { asciiWithCaret, rowToGameMirror } from "@/lib/smartboard/rowCaret";
 import { canGameMoveVertical, gameMoveVertical, newSlotEntry } from "@/lib/smartboard/gameSensor";
 import { type LineBulb } from "./LineStatusRail";
-import { cellKey, holdNumberBaseAdditionTokens } from "@/lib/floating/tableGrid";
+import { cellKey, holdNumberBaseAdditionTokens, isTableObjectEvent } from "@/lib/floating/tableGrid";
 import { SmartLineLayer, type SmartLine, newSmartLine } from "./SmartLineLayer";
 import { BoxLayer, type MagnetBox, newMagnetBox } from "./BoxLayer";
 import { BoardToolLayer } from "./BoardToolLayer";
@@ -7751,8 +7751,14 @@ const PresentationView = ({
           // numbers are active. A tap anywhere outside every Smart Table
           // returns the panel to the lesson numbers. The table itself is
           // untouched: it stays on the board until the teacher removes it.
-          if (!(e.target as HTMLElement).closest("[data-sb-table-line]")) {
+          if (!isTableObjectEvent(e.target)) {
             exitTableWorkspace();
+          } else {
+            // A click or tap inside a table/structure selects a cell and
+            // opens that row or column's floating numbers. Do not also snap
+            // the writing sensor onto a nearby baseline — that would leave
+            // the table workspace and hide the group.
+            return;
           }
           if (!canEdit) return; // view-only mirror: no board interaction
 

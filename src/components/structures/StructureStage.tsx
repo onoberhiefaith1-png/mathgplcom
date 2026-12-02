@@ -109,15 +109,18 @@ export function StructureStage({
     const host = hostRef.current;
     if (!host || !editable) return;
     const resolve = (target: EventTarget | null) => {
-      if (!(target instanceof HTMLElement)) return;
-      const stamped = target.closest<HTMLElement>("[data-sb-cell]");
+      const el = target instanceof HTMLElement
+        ? target
+        : (target as Node | null)?.parentElement ?? null;
+      if (!el) return;
+      const stamped = el.closest<HTMLElement>("[data-sb-cell]");
       const stampedKey = stamped?.getAttribute("data-sb-cell") ?? "";
       if (stampedKey) {
         if (lockedRef.current.includes(stampedKey)) return;
         focusRef.current?.(stampedKey);
         return;
       }
-      const field = target.closest<HTMLElement>(
+      const field = el.closest<HTMLElement>(
         "input, textarea, [contenteditable='true']",
       );
       if (!field) return;
@@ -129,7 +132,13 @@ export function StructureStage({
       if (key) focusRef.current?.(key);
     };
     const onFocusIn = (e: Event) => resolve(e.target);
-    const onPointer = (e: Event) => resolve(e.target);
+    const onPointer = (e: Event) => {
+      resolve(e.target);
+      const el = e.target instanceof Element
+        ? e.target
+        : (e.target as Node | null)?.parentElement ?? null;
+      if (el?.closest("[data-sb-cell]")) e.stopPropagation();
+    };
     host.addEventListener("focusin", onFocusIn);
     host.addEventListener("pointerdown", onPointer);
     return () => {
