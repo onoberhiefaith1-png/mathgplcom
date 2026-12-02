@@ -11,6 +11,7 @@
 import type { ReservoirLine } from "@/lib/smartboard/presentation";
 import type { FloatingTableRef } from "@/lib/lessonnotes/floatingCompile";
 import { cellKey, parseCellKey } from "@/lib/floating/tableGrid";
+import { samePlotPoint, unorderedPlot } from "@/lib/lessonnotes/assets/plotWorking";
 import { cellNumber } from "@/components/lessonnotes/extensions/visuals/smarttable/evaluator";
 
 export type TableGrid = NonNullable<FloatingTableRef["grid"]>;
@@ -169,6 +170,20 @@ export const isCellCorrect = (
   if (!given) return false;
   if (!expected) return true; // blank teacher cell — any answer accepted
   const attrs = group.grid.structureAttrs;
+  if (group.grid.structureId === "builderplot") {
+    const retained = new Set(group.retained ?? []);
+    if (!unorderedPlot(attrs?.mathBuilder) || retained.has(key)) return samePlotPoint(given, expected);
+    const available = group.grid.cells.flatMap((row, i) => !retained.has(i + ":0") && row[0] ? [row[0]] : []);
+    for (let i = 0; i < group.grid.rows; i++) {
+      const pointKey = i + ":0";
+      if (retained.has(pointKey)) continue;
+      const entry = String(entries[pointKey] ?? "");
+      const match = available.findIndex((target) => samePlotPoint(entry, target));
+      if (pointKey === key) return match >= 0;
+      if (match >= 0) available.splice(match, 1);
+    }
+    return false;
+  }
   if (group.grid.structureId === "buildermapping") return given === expected;
   const radix = Number(attrs?.radix);
   if ((group.grid.structureId === "buildervertical" || group.grid.structureId === "builderdivision") && Number.isInteger(radix) && radix >= 2 && radix <= 36 && radix !== 10) {
