@@ -13,6 +13,8 @@ on:
       - 'src/lib/assessments/**'
       - 'src/lib/offline/**'
       - 'src/lib/slate/gameQuestions.ts'
+      - 'src/lib/slate/__tests__/gameLineMeta.test.ts'
+      - 'src/pages/FloatingNumbersPage.tsx'
       - 'src/lib/academia/adventureSlots.ts'
       - 'src/lib/academia/mcq/**'
       - 'src/lib/academia/api.ts'

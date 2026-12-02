@@ -176,6 +176,8 @@ export interface FloatingScoring {
   mode: ScoringMode;
   /** Used in equal mode — applied to every line. */
   marksPerLine: number;
+  /** Shared Hourglass reward in Game + Equal. Absent on older saves. */
+  hourglassSecondsPerLine?: number;
   /** Question timer, OFF by default. Belongs to the question, never the Game. */
   timerEnabled?: boolean;
   /** Seconds for the whole question when the timer is on. */
@@ -209,6 +211,26 @@ export const lineTimer = (line: Pick<FloatingLine, "timerSeconds">): number | nu
   const n = Number(line.timerSeconds);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
 };
+
+/** Materialize Equal settings on the same saved lines that Game uses. */
+export function applyEqualFloatingSettings<T extends Pick<FloatingLine, "marks" | "timerSeconds">>(
+  lines: T[],
+  scoring: Pick<FloatingScoring, "mode" | "marksPerLine" | "gameMode" | "hourglassSecondsPerLine">,
+): T[] {
+  if (scoring.mode !== "equal") return lines;
+  const { marksPerLine, hourglassSecondsPerLine } = scoring;
+  const seconds = scoring.gameMode && typeof hourglassSecondsPerLine === "number" && Number.isFinite(hourglassSecondsPerLine)
+    ? Math.min(60 * 60, Math.max(0, Math.floor(hourglassSecondsPerLine)))
+    : undefined;
+  let changed = false;
+  const next = lines.map((line) => {
+    if ((Number(line.marks) || 0) === marksPerLine &&
+        (seconds === undefined || line.timerSeconds === seconds)) return line;
+    changed = true;
+    return { ...line, marks: marksPerLine, ...(seconds === undefined ? {} : { timerSeconds: seconds }) };
+  });
+  return changed ? next : lines;
+}
 
 /** One saved line's mark value. Saved line marks are the source of truth. */
 export const markForLine = (line: Pick<FloatingLine, "marks">): number => {

@@ -24,6 +24,8 @@ import {
   compileBucket,
   totalMarks as computeTotalMarks,
   DEFAULT_SCORING,
+  applyEqualFloatingSettings,
+  lineTimer,
   SCORE_LABELS,
   repairShiftedFloatingLines,
   markTeacherEdited,
@@ -79,7 +81,7 @@ import {
 } from "@/lib/floating/tableGrid";
 import { expandMatrixFillers, matrixLineChips } from "@/lib/floating/matrixChips";
 import DurationInput from "@/components/common/DurationInput";
-import { MAX_LINE_SECONDS } from "@/components/common/MinuteSecondInput";
+import MinuteSecondInput, { MAX_LINE_SECONDS } from "@/components/common/MinuteSecondInput";
 
 /** One item of the highlight stream: a text line, or a whole table workspace. */
 type Entry =
@@ -677,9 +679,7 @@ const FloatingNumbersPage = () => {
       const persisted = (ss as any).floating_lines as FloatingLine[] | null;
 
       const savedScoring = (ss as any).floating_scoring as FloatingScoring | null;
-      if (savedScoring && typeof savedScoring === "object") {
-        setScoring({ ...DEFAULT_SCORING, ...savedScoring });
-      }
+      setScoring({ ...DEFAULT_SCORING, ...savedScoring });
 
       // Text, tables and selected diagram activities keep their document order.
       // Ordinary diagrams travel with the Smartboard notes.
@@ -1193,10 +1193,16 @@ const FloatingNumbersPage = () => {
   }, [archiveLines]);
 
   /* ---------- Persist (used by autosave + manual Save) ---------- */
-  const persist = useCallback(async (silent: boolean) => {
-    if (!info) return;
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const latestSaveInput = useRef({ info, lines, scoring });
+  if (latestSaveInput.current.info !== info || latestSaveInput.current.lines !== lines ||
+      latestSaveInput.current.scoring !== scoring) {
+    latestSaveInput.current = { info, lines, scoring };
+  }
+  const writeSnapshot = useCallback(async (silent: boolean) => {
+    if (!info) return false;
     setSaving(true);
-    const cleanLines = lines.map(normalizeFloatingLine);
+    const cleanLines = applyEqualFloatingSettings(lines, scoring).map(normalizeFloatingLine);
     const bucket = compileBucket(cleanLines);
     const { error } = await supabase
       .from("notebook_subsections")
@@ -1226,7 +1232,7 @@ const FloatingNumbersPage = () => {
         saved.length !== cleanLines.length ||
         cleanLines.some((line, i) => {
           const other = saved[i];
-          if (!other) return true;
+          if (!other || line.marks !== other.marks || line.timerSeconds !== other.timerSeconds) return true;
           const a = line.fillers ?? [];
           const b = other.fillers ?? [];
           if (a.length !== b.length) return true;
@@ -1247,11 +1253,20 @@ const FloatingNumbersPage = () => {
       console.warn("[floating] parity check failed", e);
     }
     setSaving(false);
-    dirtyRef.current = false;
-    setSavedAt(Date.now());
+    const latest = latestSaveInput.current;
+    if (latest.info === info && latest.lines === lines && latest.scoring === scoring) {
+      dirtyRef.current = false;
+      setSavedAt(Date.now());
+    }
     if (!silent) toast({ title: "Saved", description: `${bucket.fillers.length} floating numbers persisted.` });
     return true;
   }, [info, lines, scoring]);
+
+  const persist = useCallback((silent: boolean) => {
+    const save = saveQueue.current.then(() => writeSnapshot(silent));
+    saveQueue.current = save.then(() => undefined, () => undefined);
+    return save;
+  }, [writeSnapshot]);
 
   const saveDiagram = async (objId: string, scene: GeometryScene) => {
     if (!info || savingDiagram) return;
@@ -1300,6 +1315,7 @@ const FloatingNumbersPage = () => {
 
   /* Manual Save — force flush + reload from DB to confirm persistence. */
   const saveNow = useCallback(async () => {
+    const snapshot = latestSaveInput.current;
     const ok = await persist(false);
     if (!ok || !info) return;
     const { data: ss } = await supabase
@@ -1308,7 +1324,7 @@ const FloatingNumbersPage = () => {
       .eq("id", info.subsectionId)
       .maybeSingle();
     const persisted = (ss as any)?.floating_lines as FloatingLine[] | null;
-    if (persisted && Array.isArray(persisted)) {
+    if (latestSaveInput.current === snapshot && !dirtyRef.current && Array.isArray(persisted)) {
       setLines(persisted.map(normalizeFloatingLine));
     }
   }, [persist, info]);
@@ -1345,7 +1361,10 @@ const FloatingNumbersPage = () => {
     const end = diag.start("floating.test.launch", { subsectionId: info.subsectionId });
     setOpeningTest(true);
     try {
-      if (dirtyRef.current) await persistRef.current(true);
+      if (dirtyRef.current && !(await persistRef.current(true))) {
+        end("fail", { error: "Save failed" });
+        return;
+      }
       end("ok");
       navigate(`/lesson-notes/${notebookId}/floating/${info.subsectionId}/test`);
     } catch (e: any) {
@@ -1358,7 +1377,7 @@ const FloatingNumbersPage = () => {
 
   /* Save pending edits before an in-app navigation, then route. */
   const flushThenNavigate = useCallback(async (to: string) => {
-    if (dirtyRef.current) await persist(true);
+    if (dirtyRef.current && !(await persist(true))) return;
     navigate(to);
   }, [persist, navigate]);
 
@@ -1371,20 +1390,19 @@ const FloatingNumbersPage = () => {
 
   const total = useMemo(() => computeTotalMarks(lines), [lines]);
 
-  /* Equal mode: keep every line's marks in lockstep with marksPerLine. */
+  // Replacements and regenerated lines also inherit the current Equal settings.
   useEffect(() => {
-    if (scoring.mode !== "equal") return;
-    setLines((prev) => {
-      let changed = false;
-      const next = prev.map((l) => {
-        if ((Number(l.marks) || 0) === scoring.marksPerLine) return l;
-        changed = true;
-        return { ...l, marks: scoring.marksPerLine };
-      });
-      if (changed) dirtyRef.current = true;
-      return changed ? next : prev;
-    });
-  }, [scoring.mode, scoring.marksPerLine, lines.length]);
+    const synced = applyEqualFloatingSettings(lines, scoring);
+    if (synced !== lines) {
+      dirtyRef.current = true;
+      setLines(synced);
+    }
+  }, [lines, scoring]);
+
+  const firstHourglass = lineTimer(lines[0] ?? {}) ?? 0;
+  const mixedHourglasses = scoring.hourglassSecondsPerLine === undefined &&
+    lines.some((line) => (lineTimer(line) ?? 0) !== firstHourglass);
+  const equalHourglass = scoring.hourglassSecondsPerLine ?? (mixedHourglasses ? 0 : firstHourglass);
 
   const updateScoring = useCallback((patch: Partial<FloatingScoring>) => {
     dirtyRef.current = true;
@@ -1913,6 +1931,18 @@ const FloatingNumbersPage = () => {
                 className="w-16 text-center text-sm rounded-md px-1.5 py-0.5 border border-foreground/20 bg-transparent tabular-nums"
               />
             </label>
+          )}
+
+          {scoring.gameMode && scoring.mode === "equal" && (
+            <div role="group" aria-label="Hourglass time per line" className="inline-flex flex-wrap items-center gap-1.5 text-sm">
+              <span className="text-foreground/60">Hourglass per line</span>
+              <MinuteSecondInput
+                value={equalHourglass}
+                onChange={(seconds) => updateScoring({ hourglassSecondsPerLine: seconds })}
+                title="Hourglass time awarded by every line (MM:SS). 00:00 = no time."
+              />
+              {mixedHourglasses && <span className="text-xs text-foreground/60">Existing line times vary</span>}
+            </div>
           )}
 
           {/* GAME only: overall time. Hidden entirely when GAME is off. */}
