@@ -16,6 +16,8 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { PieBuilder, ProbabilityTreeBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/TreeAndPieBuilders";
 import { PlotBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/PlotBuilder";
+import { StatsBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/StatsBuilder";
+import { ClassificationBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/ClassificationBuilder";
 import { SeriesBarsBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/SeriesBarsBuilder";
 import { FactorTreeBuilder, MappingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/RelationshipBuilders";
 import { DivisionWorkingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/DivisionWorkingBuilder";
@@ -45,6 +47,8 @@ const ASSETS: Record<string, React.ComponentType<{
   buildervertical: VerticalWorkingBuilder,
   builderdivision: DivisionWorkingBuilder,
   builderplot: PlotBuilder,
+  builderstats: StatsBuilder,
+  builderclassification: ClassificationBuilder,
   builderseriesbars: SeriesBarsBuilder,
   builderfactortree: FactorTreeBuilder,
   buildermapping: MappingBuilder,

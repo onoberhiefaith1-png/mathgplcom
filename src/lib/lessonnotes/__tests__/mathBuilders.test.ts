@@ -242,6 +242,47 @@ describe("Math Builders", () => {
     ]) expect(splitDirectives(source).every(entry => entry.kind === "text")).toBe(true);
   });
 
+  it("keeps class boundaries and frequencies while grading histogram densities", () => {
+    const histogram = gridFromObject(objectFromExample('[[tool:mathBuilder kind="histogram" boundaries="0|5|15" frequencies="10|30"]]'))!;
+    expect(histogram.cells).toEqual([["2"], ["3"]]);
+    const board = attrsWithGrid("builderstats", histogram.structureAttrs!, [[""], ["3"]]);
+    expect(board.boundaries).toEqual([0, 5, 15]);
+    expect(board.frequencies).toEqual([10, 30]);
+    expect(board.values).toEqual(["", "3"]);
+    expect(isCellCorrect({ grid: histogram } as TableGroup, { "1:0": "30/10" }, "1:0")).toBe(true);
+  });
+
+  it("distinguishes open and closed intervals and checks sorted leaves with duplicates", () => {
+    const line = gridFromObject(objectFromExample('[[tool:mathBuilder kind="numberLine" interval="[2|5)" axisRange="0,10"]]'))!;
+    const interval = { grid: line } as TableGroup;
+    expect(isCellCorrect(interval, { "0:0": "[2.0" }, "0:0")).toBe(true);
+    expect(isCellCorrect(interval, { "0:0": "(2" }, "0:0")).toBe(false);
+    expect(isCellCorrect(interval, { "1:0": "(5" }, "1:0")).toBe(false);
+    const stem = gridFromObject(objectFromExample('[[tool:mathBuilder kind="stemLeaf" stems="1|2" leaves="2 4 4|0 1"]]'))!;
+    expect(isCellCorrect({ grid: stem } as TableGroup, { "0:0": "2,4,4" }, "0:0")).toBe(true);
+    expect(isCellCorrect({ grid: stem } as TableGroup, { "0:0": "24" }, "0:0")).toBe(false);
+  });
+
+  it("grades a best-fit line by its predictions and accepts reversed endpoint order", () => {
+    const fit = gridFromObject(objectFromExample('[[tool:mathBuilder kind="bestFitLine" points="1,2;2,4;3,7;4,8" tolerance="0.5"]]'))!;
+    const group = { grid: fit, retained: [] } as TableGroup;
+    expect(fit.structureAttrs?.observations).toHaveLength(4);
+    expect(isCellCorrect(group, { "0:0": "(4, 8)", "1:0": "(1, 2)" }, "0:0")).toBe(true);
+    expect(isCellCorrect(group, { "0:0": "(1, 2)" }, "0:0")).toBe(false);
+    expect(isCellCorrect(group, { "0:0": "(1, 2)", "1:0": "(4, 4)" }, "0:0")).toBe(false);
+  });
+
+  it("keeps teacher-defined branch operations and grades classification membership independently of order", () => {
+    const branch = gridFromObject(objectFromExample('[[tool:mathBuilder kind="mathBranching" start="4" branches="1:+3|1:×2|2:−1"]]'))!;
+    expect(branch.cells.flat()).toEqual(["4", "7", "8", "6"]);
+    expect(defaultRetainedCells(branch)).toEqual(["0:0"]);
+    const board = attrsWithGrid("builderfactortree", branch.structureAttrs!, [["4"], [""], [""], [""]]);
+    expect(board.edges).toEqual(["", "+ 3", "× 2", "− 1"]);
+    const groups = gridFromObject(objectFromExample('[[tool:mathBuilder kind="classification" groups="Even|Prime" items="2|6|7" placements="Even + Prime|Even|Prime"]]'))!;
+    expect(isCellCorrect({ grid: groups } as TableGroup, { "0:0": "Prime + Even" }, "0:0")).toBe(true);
+    expect(isCellCorrect({ grid: groups } as TableGroup, { "0:0": "Prime" }, "0:0")).toBe(false);
+  });
+
   it("rejects invalid parameter sets without inserting broken builders", () => {
     for (const directive of [
       '[[tool:mathBuilder kind="baseDivision" dividend="110" divisor="0" base="2"]]',

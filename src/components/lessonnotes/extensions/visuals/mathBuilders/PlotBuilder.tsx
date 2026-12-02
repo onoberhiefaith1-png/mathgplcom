@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { bestFitWorking } from "@/lib/lessonnotes/assets/statsWorking";
 import { SmartCell } from "../smarttable/SmartCell";
 import { plotPointText, plotWorking, readPlotPoint, unorderedPlot, type PlotPoint } from "@/lib/lessonnotes/assets/plotWorking";
 
@@ -17,7 +18,9 @@ const field = "rounded border bg-background px-2 py-1 text-sm";
 
 export function PlotBuilder({ attrs, onChange, selected, board }: Props) {
   const kind = String(attrs.mathBuilder ?? "");
-  const values = Array.isArray(attrs.values) && attrs.values.length ? attrs.values.slice(0, 20).map(String) : ["", "", ""];
+  const bestFit = kind === "bestFitLine";
+  const observations: PlotPoint[] = Array.isArray(attrs.observations) ? attrs.observations : [];
+  const values = Array.isArray(attrs.values) && attrs.values.length ? attrs.values.slice(0, 20).map(String) : bestFit ? ["", ""] : ["", "", ""];
   const xr = axis(attrs.xRange), yr = axis(attrs.yRange);
   const toX = (x: number) => LEFT + (x - xr[0]) / (xr[1] - xr[0]) * (RIGHT - LEFT);
   const toY = (y: number) => BOTTOM - (y - yr[0]) / (yr[1] - yr[0]) * (BOTTOM - TOP);
@@ -32,7 +35,7 @@ export function PlotBuilder({ attrs, onChange, selected, board }: Props) {
   const settings = selected && !board;
   const interact = board || settings;
   const xLabel = String(attrs.xLabel ?? "x"), yLabel = String(attrs.yLabel ?? "y");
-  const defaults = { points: values.filter(Boolean).join("; "), xRange: attrs.xRange ? xr.join(", ") : "", yRange: attrs.yRange ? yr.join(", ") : "", xLabel, yLabel };
+  const defaults = { tolerance: String(attrs.tolerance ?? ""), points: bestFit ? observations.map(p=>p.join(",")).join("; ") : values.filter(Boolean).join("; "), xRange: attrs.xRange ? xr.join(", ") : "", yRange: attrs.yRange ? yr.join(", ") : "", xLabel, yLabel };
   const params = { ...defaults, ...draft };
   const update = (i: number, entry: string) => {
     const point = readPlotPoint(entry);
@@ -44,7 +47,7 @@ export function PlotBuilder({ attrs, onChange, selected, board }: Props) {
     onChange({ values: values.map((old, index) => index === i ? point ? plotPointText(point) : "" : old) });
   };
   const build = () => {
-    const model = plotWorking(kind, params);
+    const model = bestFit ? bestFitWorking(params) : plotWorking(kind, params);
     if (!model) {
       setError("Check the coordinates and axis limits. Line, frequency and cumulative graphs need increasing x values.");
       return;
@@ -88,6 +91,7 @@ export function PlotBuilder({ attrs, onChange, selected, board }: Props) {
           stroke="currentColor" strokeWidth="1.5" fill="none" pointerEvents="none" />
         <text x={(LEFT + RIGHT) / 2} y={H - 10} textAnchor="middle" fill="currentColor" fontSize="13">{xLabel}</text>
         <text x={LEFT} y={15} fill="currentColor" fontSize="13">{yLabel}</text>
+        {observations.map(([x,y],i)=><circle key={i} data-observed-point cx={toX(x)} cy={toY(y)} r="3.5" fill="#344860" />)}
         {!unorderedPlot(kind) && points.map((p, i) => {
           const q = points[i - 1];
           if (!p || !q) return null;
@@ -112,6 +116,8 @@ export function PlotBuilder({ attrs, onChange, selected, board }: Props) {
             <label className="grid gap-1" key={k}>{label}<input className={field} value={params[k]}
               onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /></label>)}
         </div>
+        {bestFit && <label className="grid gap-1">Vertical tolerance (optional)<input className={field} value={params.tolerance}
+          onChange={e=>setDraft({...draft,tolerance:e.target.value})} /></label>}
         <button type="button" className="w-fit rounded border px-2 py-1" onClick={build}>Build graph</button>
       </div>}
       {error && <p role="alert" className="px-2 text-xs text-destructive">{error}</p>}

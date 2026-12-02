@@ -12,6 +12,8 @@ import type { ReservoirLine } from "@/lib/smartboard/presentation";
 import type { FloatingTableRef } from "@/lib/lessonnotes/floatingCompile";
 import { cellKey, parseCellKey } from "@/lib/floating/tableGrid";
 import { samePlotPoint, unorderedPlot } from "@/lib/lessonnotes/assets/plotWorking";
+import { canonicalLeaves, intervalEndpoint, matchesBestFit } from "@/lib/lessonnotes/assets/statsWorking";
+import { categoryKey } from "@/lib/lessonnotes/assets/classificationWorking";
 import { cellNumber } from "@/components/lessonnotes/extensions/visuals/smarttable/evaluator";
 
 export type TableGrid = NonNullable<FloatingTableRef["grid"]>;
@@ -158,6 +160,24 @@ export const expectedCellValue = (group: TableGroup, key: string): string => {
   return String(group.grid.cells?.[pos.r]?.[pos.c] ?? "");
 };
 
+function matchesUnorderedEntry(
+  group: TableGroup,
+  entries: TableEntries,
+  key: string,
+  matches: (entry: string, target: string) => boolean,
+): boolean {
+  const retained = new Set(group.retained ?? []);
+  const available = group.grid.cells.flatMap((row, i) => !retained.has(i + ":0") && row[0] ? [row[0]] : []);
+  for (let i = 0; i < group.grid.rows; i++) {
+    const cell = i + ":0";
+    if (retained.has(cell)) continue;
+    const match = available.findIndex((target) => matches(String(entries[cell] ?? ""), target));
+    if (cell === key) return match >= 0;
+    if (match >= 0) available.splice(match, 1);
+  }
+  return false;
+}
+
 /** A cell is satisfied when its entry matches the teacher's grid value,
  *  either textually or numerically (so "3+4" counts for "7"). */
 export const isCellCorrect = (
@@ -172,17 +192,35 @@ export const isCellCorrect = (
   const attrs = group.grid.structureAttrs;
   if (group.grid.structureId === "builderplot") {
     const retained = new Set(group.retained ?? []);
-    if (!unorderedPlot(attrs?.mathBuilder) || retained.has(key)) return samePlotPoint(given, expected);
-    const available = group.grid.cells.flatMap((row, i) => !retained.has(i + ":0") && row[0] ? [row[0]] : []);
-    for (let i = 0; i < group.grid.rows; i++) {
-      const pointKey = i + ":0";
-      if (retained.has(pointKey)) continue;
-      const entry = String(entries[pointKey] ?? "");
-      const match = available.findIndex((target) => samePlotPoint(entry, target));
-      if (pointKey === key) return match >= 0;
-      if (match >= 0) available.splice(match, 1);
+    if (attrs?.mathBuilder === "bestFitLine") {
+      const targets = group.grid.cells.map((row) => row[0]);
+      const placed = targets.map((target, i) => retained.has(i + ":0") ? target : String(entries[i + ":0"] ?? ""));
+      return matchesBestFit(placed, targets, Number(attrs.tolerance));
     }
-    return false;
+    if (!unorderedPlot(attrs?.mathBuilder) || retained.has(key)) return samePlotPoint(given, expected);
+    return matchesUnorderedEntry(group, entries, key, samePlotPoint);
+  }
+  if (group.grid.structureId === "builderclassification") {
+    const categories = Array.isArray(attrs?.groups) ? attrs.groups.map(String) : [];
+    return categoryKey(given, categories) === expected;
+  }
+  if (group.grid.structureId === "builderstats") {
+    if (attrs?.mathBuilder === "stemLeaf") {
+      const leaves = canonicalLeaves(given);
+      return leaves !== null && leaves === canonicalLeaves(expected);
+    }
+    if (attrs?.mathBuilder === "numberLine" && !attrs.interval && !group.retained?.includes(key)) {
+      return matchesUnorderedEntry(group, entries, key, (entry, target) => {
+        const value = cellNumber(entry);
+        return value !== null && Math.abs(value - Number(target)) < 1e-9;
+      });
+    }
+    if (attrs?.mathBuilder === "numberLine" && attrs.interval) {
+      const entry = intervalEndpoint(given);
+      const target = intervalEndpoint(expected);
+      return !!entry && !!target && entry.number === target.number && entry.closed === target.closed
+        && (/^[[(]/.test(given) === /^[[(]/.test(expected));
+    }
   }
   if (group.grid.structureId === "buildermapping") return given === expected;
   const radix = Number(attrs?.radix);

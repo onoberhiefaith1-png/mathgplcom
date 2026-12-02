@@ -53,6 +53,8 @@ export const STRUCTURE_IDS: Record<string, string> = {
   buildervertical: "Vertical arithmetic",
   builderdivision: "Division",
   builderplot: "Graph",
+  builderstats: "Statistics chart",
+  builderclassification: "Classification",
   builderseriesbars: "Series bar chart",
   builderfactortree: "Factor tree",
   buildermapping: "Mapping diagram",
@@ -281,6 +283,8 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
       return { objId: obj.objId, label, cells, cols: headers.length, rows, headers, staticCells: [], staticGlyphs: {} };
     }
     case "builderplot":
+    case "builderstats":
+    case "builderclassification":
     case "builderfactortree":
     case "buildermapping":
     case "builderbar":
@@ -290,7 +294,7 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
       const values = Array.isArray(a.values) ? a.values.map(str) : [];
       const count = id === "buildervenn" ? 4 : id === "builderprobability" ? 6 :
         id === "buildermapping" ? a.domain?.length || 2 : id === "builderfactortree" ? a.parents?.length || 3 : id === "builderplot" ? values.length || 3 :
-        Array.isArray(a.labels) && a.labels.length ? Math.min(12, a.labels.length) : 3;
+        Array.isArray(a.labels) && a.labels.length ? Math.min(id === "builderclassification" ? 20 : 12, a.labels.length) : 3;
       const data = Array.from({ length: count }, (_, i) => values[i] ?? "");
       const cells = id === "buildervenn" ? [data] : id === "builderprobability"
         ? [data.slice(0, 2), data.slice(2, 4), data.slice(4)] : data.map((value) => [value]);
@@ -363,6 +367,8 @@ export const attrsWithGrid = (
     case "builderseriesbars":
       return { ...flatAttrs, values: cells };
     case "builderplot":
+    case "builderstats":
+    case "builderclassification":
     case "builderfactortree":
     case "buildermapping":
     case "builderbar":

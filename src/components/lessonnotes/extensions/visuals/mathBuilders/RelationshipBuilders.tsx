@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { SmartCell } from "../smarttable/SmartCell";
 import { factorTreeWorking, mappingWorking } from "@/lib/lessonnotes/assets/relationshipWorking";
+import { branchingWorking } from "@/lib/lessonnotes/assets/classificationWorking";
 
 interface Props {
   attrs: Record<string, unknown>;
@@ -13,6 +14,10 @@ const strings = (value: unknown): string[] => Array.isArray(value) ? value.map(S
 const field = "min-w-24 rounded border bg-background px-2 py-1";
 
 export function FactorTreeBuilder({ attrs, onChange, selected, board }: Props) {
+  const branching = attrs.mathBuilder === "mathBranching";
+  const edges = strings(attrs.edges);
+  const [rules, setRules] = useState<string | null>(null);
+  const branchRules = rules ?? String(attrs.branches ?? "");
   const values = strings(attrs.values);
   const raw = Array.isArray(attrs.parents) ? attrs.parents.map(Number) : [];
   const parents = raw.length && raw[0] === -1 && raw.every((p, i) => i === 0 || (Number.isInteger(p) && p >= 0 && p < i))
@@ -35,9 +40,10 @@ export function FactorTreeBuilder({ attrs, onChange, selected, board }: Props) {
   const x = (node: number) => (points[node].x + 0.5) / leaves * width;
   const y = (node: number) => 26 + points[node].depth * 64;
   const build = () => {
-    const data = factorTreeWorking(draft ?? values[0]);
+    const data = branching ? branchingWorking({ start: draft ?? values[0] ?? "", branches: branchRules })
+      : factorTreeWorking(draft ?? values[0]);
     if (!data) {
-      setError("Enter a composite whole number, such as 84.");
+      setError(branching ? "Enter a starting number and operations with earlier parent nodes." : "Enter a composite whole number, such as 84.");
       return;
     }
     setDraft(null);
@@ -47,14 +53,18 @@ export function FactorTreeBuilder({ attrs, onChange, selected, board }: Props) {
   return (
     <span className="block max-w-full overflow-x-auto">
       <span className="relative block" style={{ width, height }}>
-        <svg role="img" aria-label="Factor tree" viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 h-full w-full">
+        <svg role="img" aria-label={branching ? "Mathematical branching" : "Factor tree"} viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 h-full w-full">
           {parents.map((parent, node) => parent < 0 ? null :
-            <line key={node} x1={x(parent)} y1={y(parent)} x2={x(node)} y2={y(node)} stroke="currentColor" />)}
+            <g key={node}>
+              <line x1={x(parent)} y1={y(parent)} x2={x(node)} y2={y(node)} stroke="currentColor" />
+              {branching && <text x={(x(parent) + x(node)) / 2 + 4} y={(y(parent) + y(node)) / 2}
+                className="[paint-order:stroke] fill-current stroke-background" strokeWidth={4} fontSize={12}>{edges[node]}</text>}
+            </g>)}
         </svg>
         {parents.map((_, node) => (
           <span key={node} className="absolute min-w-8 -translate-x-1/2 -translate-y-1/2 rounded border border-current/30 bg-background text-center"
             style={{ left: x(node), top: y(node) }}>
-            <SmartCell cellKey={node + ":0"} value={values[node] ?? ""} ariaLabel={node ? "Factor " + node : "Starting number"}
+            <SmartCell cellKey={node + ":0"} value={values[node] ?? ""} ariaLabel={node ? (branching ? "Branch result " : "Factor ") + node : "Starting number"}
               placeholder="□" onChange={(value) => onChange({ values: parents.map((_, i) => i === node ? value : values[i] ?? "") })} />
           </span>
         ))}
@@ -64,6 +74,9 @@ export function FactorTreeBuilder({ attrs, onChange, selected, board }: Props) {
           <label className="grid gap-1">Starting number
             <input className={field} value={draft ?? values[0] ?? ""} onChange={(e) => setDraft(e.target.value)} />
           </label>
+          {branching && <label className="grid gap-1">Branch operations
+            <input className={field} value={branchRules} placeholder="1:+3 | 1:×2 | 2:−1" onChange={(e) => setRules(e.target.value)} />
+          </label>}
           <button type="button" onClick={build} className="rounded border px-2 py-1">Build tree</button>
           {error && <span role="alert" className="w-full">{error}</span>}
         </span>

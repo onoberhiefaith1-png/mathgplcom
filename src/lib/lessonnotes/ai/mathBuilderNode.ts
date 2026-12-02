@@ -1,4 +1,6 @@
 import { plotWorking, seriesBarsWorking } from "@/lib/lessonnotes/assets/plotWorking";
+import { bestFitWorking, statsWorking } from "@/lib/lessonnotes/assets/statsWorking";
+import { branchingWorking, classificationWorking } from "@/lib/lessonnotes/assets/classificationWorking";
 import { factorTreeWorking, mappingWorking } from "@/lib/lessonnotes/assets/relationshipWorking";
 import { divisionWorking } from "@/lib/lessonnotes/assets/divisionWorking";
 import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
@@ -61,7 +63,13 @@ export function mathBuilderNode(params: Record<string, string>) {
     if (!working) return null;
     Object.assign(attrs, working);
   } else if (builder.render.visual === "builderPlot" || builder.render.visual === "builderSeriesBars") {
-    const working = builder.render.visual === "builderPlot" ? plotWorking(String(kind), params) : seriesBarsWorking(String(kind), params);
+    const working = kind === "bestFitLine" ? bestFitWorking(params)
+      : builder.render.visual === "builderPlot" ? plotWorking(String(kind), params) : seriesBarsWorking(String(kind), params);
+    if (!working) return null;
+    Object.assign(attrs, working);
+  } else if (builder.render.visual === "builderStats" || builder.render.visual === "builderClassification" || kind === "mathBranching") {
+    const working = kind === "mathBranching" ? branchingWorking(params)
+      : builder.render.visual === "builderStats" ? statsWorking(String(kind), params) : classificationWorking(String(kind), params);
     if (!working) return null;
     Object.assign(attrs, working);
   } else if (kind === "baseConversion") {
