@@ -2,7 +2,7 @@
 // of the viewport, just to the right of the permanent hash/eraser tool column,
 // so teachers always have clear writing space above it.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildFiveChipStrip, clampWindowOffset, windowRange, canWindowBack, canWindowForward, FLOATING_WINDOW_SIZE } from "@/lib/smartboard/floatingWindow";
 import { createPortal } from "react-dom";
 import { useIsTouchLayout } from "@/hooks/useBreakpoint";
@@ -50,8 +50,12 @@ const WINDOW_SIZE = FLOATING_WINDOW_SIZE;
 export const isPowerChip = (label: string): boolean =>
   /\^\{/.test(label) || /[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ]/.test(label);
 
+const PREVIEW_HOLD_MS = 200;
+const PREVIEW_MARGIN = 12;
+const PREVIEW_MOVE_LIMIT = 10;
+
 export const FloatingGameTile = ({
-  label, used = false, tileStyle = "premium", color, onClick, title, lineNo, placeholderColor,
+  label, used = false, tileStyle = "premium", color, onClick, title, lineNo, placeholderColor, previewEnabled = true,
 }: {
   label: string;
   used?: boolean;
@@ -61,16 +65,119 @@ export const FloatingGameTile = ({
   title?: string;
   lineNo?: string | null;
   placeholderColor?: string;
+  previewEnabled?: boolean;
 }) => {
+  const boardRoot = useSmartboardRoot();
+  const [preview, setPreview] = useState<{ host: Element; style: React.CSSProperties; maxHeight: number } | null>(null);
+  const press = useRef<{ id: number; x: number; y: number; timer: number } | null>(null);
+  const previewedPress = useRef(false);
+  const cancelPress = useCallback(() => {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = null;
+  }, []);
+  const dismissPreview = useCallback(() => {
+    cancelPress();
+    setPreview(null);
+  }, [cancelPress]);
+
+  useEffect(() => cancelPress, [cancelPress]);
+  useEffect(() => {
+    if (!previewEnabled) dismissPreview();
+  }, [previewEnabled, dismissPreview]);
+  useEffect(() => {
+    if (!preview) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dismissPreview();
+    };
+    window.addEventListener("scroll", dismissPreview, true);
+    window.addEventListener("resize", dismissPreview);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("scroll", dismissPreview, true);
+      window.removeEventListener("resize", dismissPreview);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [preview, dismissPreview]);
+
+  const showPreview = (tile: HTMLButtonElement) => {
+    const root = boardRoot?.contains(tile) ? boardRoot : null;
+    const bounds = root?.getBoundingClientRect();
+    const tileTop = tile.getBoundingClientRect().top;
+    const trackTop = tile.closest("[data-floating-chip-track]")?.getBoundingClientRect().top ?? tileTop;
+    const top = Math.min(tileTop, trackTop) - PREVIEW_MARGIN;
+    const originTop = bounds?.top ?? 0;
+    const maxHeight = top - Math.max(0, originTop) - PREVIEW_MARGIN;
+    if (maxHeight <= 0) return false;
+    const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+    const originLeft = bounds?.left ?? 0;
+    const right = Math.min(bounds?.right ?? viewportWidth, viewportWidth);
+    const left = Math.max(0, originLeft) + PREVIEW_MARGIN;
+    const width = right - left - PREVIEW_MARGIN;
+    if (width <= 0) return false;
+    setPreview({
+      host: root ?? document.fullscreenElement ?? document.body,
+      style: {
+        position: root ? "absolute" : "fixed",
+        top: top - originTop,
+        left: left - originLeft,
+        width,
+      },
+      maxHeight,
+    });
+    return true;
+  };
+
   const power = isPowerChip(label);
   const operator = /^[+\u2212\-×÷=<>≤≥]$/.test(label.trim());
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={(event) => {
+        dismissPreview();
+        if (previewedPress.current && event.detail !== 0) {
+          previewedPress.current = false;
+          event.preventDefault();
+          return;
+        }
+        onClick?.(event);
+      }}
+      onPointerEnter={(event) => {
+        if (previewEnabled && event.pointerType === "mouse") showPreview(event.currentTarget);
+      }}
+      onPointerLeave={dismissPreview}
+      onFocus={(event) => {
+        if (previewEnabled && event.currentTarget.matches(":focus-visible")) showPreview(event.currentTarget);
+      }}
+      onBlur={dismissPreview}
+      onPointerDown={(event) => {
+        cancelPress();
+        previewedPress.current = false;
+        if (!previewEnabled || !event.isPrimary || event.pointerType !== "touch") return;
+        const tile = event.currentTarget;
+        const { top, height } = tile.getBoundingClientRect();
+        if (event.clientY < top || event.clientY > top + height * 0.4) return;
+        press.current = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          timer: window.setTimeout(() => {
+            previewedPress.current = showPreview(tile);
+          }, PREVIEW_HOLD_MS),
+        };
+      }}
+      onPointerMove={(event) => {
+        const active = press.current;
+        if (active?.id === event.pointerId &&
+          Math.hypot(event.clientX - active.x, event.clientY - active.y) > PREVIEW_MOVE_LIMIT) dismissPreview();
+      }}
+      onPointerUp={(event) => { if (event.pointerType === "touch") dismissPreview(); }}
+      onPointerCancel={dismissPreview}
+      onContextMenu={(event) => {
+        if (press.current || previewedPress.current) event.preventDefault();
+      }}
       data-floating-chip-tile
       data-power-tile={power ? "true" : undefined}
-      className="transition-transform hover:scale-110 active:scale-95 relative"
+      className="relative select-none [-webkit-touch-callout:none]"
       title={title}
       style={{
         ...tileCss(tileStyle, used, operator),
@@ -106,6 +213,16 @@ export const FloatingGameTile = ({
         >
           {lineNo}
         </span>
+      )}
+      {previewEnabled && preview && createPortal(
+        <span aria-hidden data-floating-tile-preview className="pointer-events-none z-[85] flex -translate-y-full justify-center"
+          style={preview.style}>
+          <span className="block max-w-full overflow-hidden rounded-xl border border-slate-300 bg-white px-4 py-2 text-center text-2xl font-bold leading-normal text-slate-950 shadow-lg [overflow-wrap:anywhere] sm:text-3xl"
+            style={{ maxHeight: preview.maxHeight }}>
+            <ChipLabel label={label} color="#020617" placeholderColor={placeholderColor} preview />
+          </span>
+        </span>,
+        preview.host,
       )}
     </button>
   );
@@ -222,7 +339,7 @@ export const parseFractionChip = (label: string): FractionParts | null => {
  *  insert (dimensions + brackets only), never any cell value. */
 const matrixChipShell = (raw: string) => matrixShellFromLatex(raw);
 
-const ChipLabel = ({ label, color, placeholderColor }: { label: string; color: string; placeholderColor?: string }) => {
+const ChipLabel = ({ label, color, placeholderColor, preview = false }: { label: string; color: string; placeholderColor?: string; preview?: boolean }) => {
   const safe = assertDisplaySafe(label).cleaned;
   const matrixShell = matrixChipShell(label);
   const frac = parseFractionChip(label);
@@ -263,7 +380,9 @@ const ChipLabel = ({ label, color, placeholderColor }: { label: string; color: s
   }
   if (!frac) {
     const power = /\^\{/.test(safe);
-    return <span style={{ ...chipFlowStyle, alignItems: power ? "flex-end" : "center" }}>{renderMathInline(safe, `fn-chip-${safe}`, { placeholderColor: slotColor, nowrap: true, alignMath: "center" })}</span>;
+    return <span style={preview ? undefined : { ...chipFlowStyle, alignItems: power ? "flex-end" : "center" }}>
+      {renderMathInline(safe, `fn-chip-${safe}`, { placeholderColor: slotColor, nowrap: !preview, alignMath: "center" })}
+    </span>;
   }
 
   return (
@@ -912,6 +1031,7 @@ export const FloatingNumberPanel = ({
             color={ink}
             placeholderColor={placeholderColor}
             lineNo={lineNo}
+            previewEnabled={visible}
             title={used ? "Already used — tap to return it" : "Tap to use"}
             onClick={(e) => {
               e.stopPropagation();
