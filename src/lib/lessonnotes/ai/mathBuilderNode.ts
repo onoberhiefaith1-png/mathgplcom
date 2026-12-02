@@ -1,3 +1,4 @@
+import { plotWorking, seriesBarsWorking } from "@/lib/lessonnotes/assets/plotWorking";
 import { factorTreeWorking, mappingWorking } from "@/lib/lessonnotes/assets/relationshipWorking";
 import { divisionWorking } from "@/lib/lessonnotes/assets/divisionWorking";
 import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
@@ -57,6 +58,10 @@ export function mathBuilderNode(params: Record<string, string>) {
     Object.assign(attrs, working);
   } else if (builder.render.visual === "builderDivision") {
     const working = divisionWorking(String(kind), params);
+    if (!working) return null;
+    Object.assign(attrs, working);
+  } else if (builder.render.visual === "builderPlot" || builder.render.visual === "builderSeriesBars") {
+    const working = builder.render.visual === "builderPlot" ? plotWorking(String(kind), params) : seriesBarsWorking(String(kind), params);
     if (!working) return null;
     Object.assign(attrs, working);
   } else if (kind === "baseConversion") {
