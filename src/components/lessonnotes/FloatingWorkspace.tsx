@@ -389,14 +389,10 @@ export const FloatingWorkspace = ({
               <span className="text-[9px] uppercase tracking-[0.2em] text-foreground/40">{scoreLabel}</span>
             </>
           )}
-          {/* GAME only: one time value for this line, shown on every line and
-              never only where a score box is. It always reads a value (00:00 =
-              no time) and every adjustment is persisted with the line, so it is
-              the line's own saved duration that the Hourglass later uses. */}
-          {gameMode && (
+          {gameMode && scoringMode !== "equal" && (
             <>
               <span className="text-[9px] uppercase tracking-[0.2em] text-foreground/40">
-                Line {lineNo} time
+                Line {lineNo} Hourglass
               </span>
               <MinuteSecondInput
                 value={line.timerSeconds ?? 0}
