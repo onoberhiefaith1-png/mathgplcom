@@ -101,11 +101,13 @@ function ValueCell({
       data-sb-locked={retained ? "1" : "0"}
       data-sb-hit="1"
       data-sb-carry={compact ? "1" : undefined}
-      onPointerDown={(e) => selectCell(e, editable, retained, cell, onFocus)}
+      onPointerDown={(e) => {
+        // A division cell becomes the placement target only after activation.
+        // Crossing other cells on the way to the tray keeps the target pinned.
+        if (divisionLabel) e.stopPropagation();
+        else selectCell(e, editable, retained, cell, onFocus);
+      }}
       onClick={(e) => selectCell(e, editable, retained, cell, onFocus)}
-      onPointerEnter={divisionLabel ? (e) => {
-        if (e.pointerType === "mouse" && editable && !retained) onFocus(cell);
-      } : undefined}
       className="p-0 text-center tabular-nums"
       style={{
         borderWidth: divisionLabel ? undefined : hideBox ? 0 : boardHairline(0.04),
@@ -129,8 +131,7 @@ function ValueCell({
     >
       {divisionLabel && editable && !retained ? (
         <button type="button" aria-label={divisionLabel + (value ? ", " + value : ", blank")}
-          className="block min-h-[1.4em] w-full text-inherit"
-          onFocus={() => onFocus(cell)}>
+          className="block min-h-[1.4em] w-full text-inherit">
           {children ?? (value || "\u00A0")}
         </button>
       ) : children ?? (value || "\u00A0")}

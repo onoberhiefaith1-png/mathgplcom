@@ -85,11 +85,22 @@ describe("NB-23 Math Builder board — Smart Table click and place", () => {
     expect(host.querySelectorAll('[data-division-layout] tr')).toHaveLength(8);
     expect(host.querySelector('[data-sb-cell="0:2"]')?.textContent?.trim()).toBe("");
     expect(host.querySelector('[data-sb-cell="1:0"]')?.textContent?.trim()).toBe("");
-    await act(async () => { pointer(host.querySelector('[data-sb-cell="0:2"]')!); });
-    expect(onFocus).toHaveBeenCalledWith("0:2");
+    const first = host.querySelector<HTMLButtonElement>('[data-sb-cell="0:2"] button')!;
+    const second = host.querySelector<HTMLButtonElement>('[data-sb-cell="1:0"] button')!;
+    const hover = (el: HTMLElement) => {
+      const event = new MouseEvent("pointerover", { bubbles: true });
+      Object.defineProperty(event, "pointerType", { value: "mouse" });
+      el.dispatchEvent(event);
+    };
+    await act(async () => { hover(first); pointer(first); first.focus(); });
+    expect(onFocus).not.toHaveBeenCalled();
+    await act(async () => { first.click(); hover(second); second.focus(); });
+    expect(onFocus).toHaveBeenCalledExactlyOnceWith("0:2");
     await act(async () => root.render(<MathBuilderBoard group={group} entries={{ "0:2": shuffled[1] }} sensorCell="0:2" onFocus={onFocus} />));
     expect(host.querySelectorAll('[data-sb-filled="1"]')).toHaveLength(1);
     expect(host.querySelector('[data-sb-cell="0:2"] sup')?.textContent).toBe("2");
+    await act(async () => second.click());
+    expect(onFocus).toHaveBeenLastCalledWith("1:0");
   });
 
   it("keeps regular long-division rules and exposes only authored digit locations", async () => {
