@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/realtime/auth";
 import { rowToAscii } from "@/lib/smartboard/rowAscii";
 import { localLiveChannel, subscribeLocalLive } from "@/lib/smartboard/localLiveBridge";
+import { requestPlaceFloatingToken } from "@/lib/smartboard/placeFloatingToken";
 import { usePolling } from "@/lib/stability/usePolling";
 
 import { collapseNestedBoxes, structureHash, type Row } from "@/lib/smartboard/mathTree";
@@ -769,9 +770,21 @@ const TeacherReasoningPanel = ({
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {allowedTokens.map((t, i) => (
+                    localLive ? (
+                      <button
+                        type="button"
+                        key={`${t}-${i}`}
+                        data-eval-chip={t}
+                        className="rounded border border-border px-2 py-0.5 text-[13px] hover:bg-accent"
+                        onClick={() => requestPlaceFloatingToken(t)}
+                      >
+                        <PresenterMath ascii={toDisplaySafe(t)} keyBase={`reason-chip-${i}`} color="currentColor" />
+                      </button>
+                    ) : (
                     <span key={`${t}-${i}`} className="rounded border border-border px-2 py-0.5 text-[13px]">
                       <PresenterMath ascii={toDisplaySafe(t)} keyBase={`reason-chip-${i}`} color="currentColor" />
                     </span>
+                    )
                   ))}
                 </div>
               </div>

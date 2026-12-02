@@ -1017,15 +1017,25 @@
   outline-offset: 2px;
 }
 
-/* Math Builder boards share Smart Table interaction: compact, always
-   clickable cells. Empty values stay visible so a tap is never missed. */
+/* Math Builder boards stay clickable. Number-base addition restores the
+   invisible board: no grid or cell box except the cell under the sensor.
+   Rule lines live on the row, not the cell, so they stay visible. */
 [data-math-builder-board] [data-sb-cell] {
   pointer-events: auto;
   touch-action: manipulation;
 }
-[data-math-builder-board] [data-sb-cell][data-sb-sensor] {
+[data-nba-board] [data-sb-cell]:not([data-sb-sensor]) {
+  border-color: transparent !important;
+  background-color: transparent !important;
+  outline: none;
+}
+[data-math-builder-board] [data-sb-cell][data-sb-sensor],
+[data-nba-board] [data-sb-cell][data-sb-sensor] {
   border-color: hsl(40 85% 55%);
   background-color: hsl(40 85% 55% / 0.16);
+}
+[data-nba-board] [data-sb-cell][data-sb-carry="1"] {
+  font-size: 0.5em;
 }
 
 /* The held insertion sensor, drawn while focus sits on the ribbon. */

@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MathBuilderBoard } from "@/components/smartboard/MathBuilderBoard";
+import TableActivityStage from "@/components/smartboard/TableActivityStage";
 import { generateTableLines, gridFromObject, isMathBuilderActivity, type TableGrid } from "@/lib/floating/tableGrid";
 import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
 import type { TableGroup } from "@/lib/smartboard/tableActivity";
@@ -18,6 +19,7 @@ beforeEach(() => {
     "HTMLInputElement", "HTMLTableElement", "HTMLTableCellElement", "Node",
     "MouseEvent", "PointerEvent", "getComputedStyle",
   ] as const) vi.stubGlobal(key, (dom.window as any)[key]);
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
   document.body.append(host);
@@ -134,3 +136,72 @@ describe("NB-23 Math Builder board — Smart Table click and place", () => {
     }
   });
 });
+
+describe("NB-23b invisible NBA board, carry row and chips", () => {
+  it("keeps the board invisible until the sensor lands on a cell, and keeps the two rule lines", async () => {
+    const grid = nbaGrid();
+    await act(async () => root.render(
+      <MathBuilderBoard group={groupFrom(grid)} entries={{}} sensorCell={null} onFocus={() => {}} />,
+    ));
+    const board = document.querySelector("[data-nba-board]") as HTMLElement;
+    const empty = board.querySelector<HTMLElement>('[data-sb-cell="1:1"]')!;
+    expect(empty.getAttribute("data-sb-filled")).toBe("0");
+    expect(empty.getAttribute("data-sb-sensor")).toBeNull();
+    const emptyStyle = empty.style;
+    expect(emptyStyle.borderColor === "transparent" || emptyStyle.borderWidth === "0").toBe(true);
+
+    await act(async () => root.render(
+      <MathBuilderBoard group={groupFrom(grid)} entries={{}} sensorCell="1:1" onFocus={() => {}} />,
+    ));
+    const sensor = document.querySelector<HTMLElement>('[data-sb-cell="1:1"]')!;
+    expect(sensor.getAttribute("data-sb-sensor")).toBe("1");
+    expect(sensor.style.background || sensor.style.backgroundColor || sensor.style.outline).toBeTruthy();
+    expect(sensor.style.outline).toContain("solid");
+
+    const second = document.querySelector<HTMLElement>('[data-working-row="Second number"]')!;
+    const result = document.querySelector<HTMLElement>('[data-working-row="Result"]')!;
+    expect(second.style.borderBottom).toContain("2px");
+    expect(result.style.borderTop).toContain("2px");
+    const headings = [...document.querySelectorAll("thead th")].map((el) => el.textContent?.trim()).filter(Boolean);
+    expect(headings.length).toBeGreaterThan(0);
+    expect(document.querySelector("[data-base-label]")?.textContent).toBe("2");
+  });
+
+  it("draws the carry row at half size with an R label, and shrinks placed values there", async () => {
+    const grid = nbaGrid();
+    await act(async () => root.render(
+      <MathBuilderBoard group={groupFrom(grid)} entries={{ "0:0": "1" }} sensorCell="0:0" onFocus={() => {}} />,
+    ));
+    const row = document.querySelector("[data-carry-row]") as HTMLElement;
+    expect(row).not.toBeNull();
+    expect(row.querySelector("[data-carry-label]")?.textContent).toBe("R");
+    const cell = row.querySelector<HTMLElement>('[data-sb-cell="0:0"]')!;
+    expect(cell.getAttribute("data-sb-carry")).toBe("1");
+    expect(cell.textContent?.trim()).toBe("1");
+    expect(cell.style.height).toBe("0.925rem");
+    expect(cell.style.fontSize).toBe("0.5em");
+  });
+
+  it("places a clicked floating-number chip into the sensor cell immediately", async () => {
+    const onEntry = vi.fn();
+    const group = groupFrom(nbaGrid());
+    await act(async () => root.render(
+      <TableActivityStage
+        group={group}
+        insertion={{ key: "1:1", nonce: 1, source: "1" }}
+        activeLineIdx={1}
+        entries={{}}
+        sensorCell="1:1"
+        open
+        editable
+        onOpenChange={() => {}}
+        onActivateLine={() => {}}
+        onSensorCell={() => {}}
+        onEntry={onEntry}
+      />,
+    ));
+    expect(onEntry).toHaveBeenCalledWith("1:1", "1");
+    expect(document.querySelector("[data-nba-board]")).not.toBeNull();
+  });
+});
+

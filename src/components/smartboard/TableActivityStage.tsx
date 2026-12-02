@@ -274,6 +274,17 @@ const TableActivityStage = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editable, sensorCell, group, insertion?.nonce]);
 
+  // Math Builder boards have no MathCellEditor, so a floating-number chip
+  // insertion must write the value into the sensor cell here.
+  const lastMathInsertion = useRef<number | null>(null);
+  useEffect(() => {
+    if (!open || !editable || !insertion || lastMathInsertion.current === insertion.nonce) return;
+    if (!isMathBuilderActivity(group.grid)) return;
+    if (!insertion.key || isRetained(group, insertion.key)) return;
+    lastMathInsertion.current = insertion.nonce;
+    onEntry(insertion.key, String(insertion.source ?? "").trim());
+  }, [open, editable, insertion?.nonce, insertion?.key, insertion?.source, group, onEntry]);
+
   /** Sum a row or a column into its first empty editable cell.
    *  Both directions are always offered — the table's own orientation only
    *  decides marking, never which totals a teacher may build. */

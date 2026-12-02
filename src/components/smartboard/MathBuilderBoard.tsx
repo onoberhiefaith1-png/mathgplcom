@@ -60,6 +60,8 @@ function ValueCell({
   onFocus,
   children,
   style,
+  invisible,
+  compact,
 }: {
   cell: string;
   value: string;
@@ -69,7 +71,10 @@ function ValueCell({
   onFocus: (key: string) => void;
   children?: ReactNode;
   style?: CSSProperties;
+  invisible?: boolean;
+  compact?: boolean;
 }) {
+  const hideBox = invisible && !sensor;
   return (
     <td
       data-sb-cell={cell}
@@ -77,19 +82,23 @@ function ValueCell({
       data-sb-sensor={sensor ? "1" : undefined}
       data-sb-locked={retained ? "1" : "0"}
       data-sb-hit="1"
+      data-sb-carry={compact ? "1" : undefined}
       onPointerDown={(e) => selectCell(e, editable, retained, cell, onFocus)}
       onClick={(e) => selectCell(e, editable, retained, cell, onFocus)}
       className="p-0 text-center tabular-nums"
       style={{
-        borderWidth: 1,
+        borderWidth: hideBox ? 0 : 1,
         borderStyle: "solid",
-        borderColor: sensor ? "hsl(40 85% 55%)" : "currentColor",
-        outline: sensor ? "2px solid hsl(40 85% 55%)" : undefined,
+        borderColor: sensor ? "hsl(40 85% 55%)" : hideBox ? "transparent" : "currentColor",
+        outline: sensor ? "2px solid hsl(40 85% 55%)" : "none",
         outlineOffset: sensor ? -1 : undefined,
-        background: sensor ? "hsla(40, 85%, 55%, 0.16)" : undefined,
-        minWidth: "1.75rem",
-        height: "1.85rem",
-        padding: "2px 5px",
+        background: sensor ? "hsla(40, 85%, 55%, 0.16)" : "transparent",
+        minWidth: compact ? "0.875rem" : "1.75rem",
+        width: compact ? "0.875rem" : undefined,
+        height: compact ? "0.925rem" : "1.85rem",
+        padding: compact ? "0 2px" : "2px 5px",
+        fontSize: compact ? "0.5em" : undefined,
+        lineHeight: compact ? 1 : undefined,
         cursor: retained || !editable ? "default" : "pointer",
         touchAction: "manipulation",
         ...style,
@@ -109,7 +118,9 @@ function VerticalSkin({ group, entries, sensorCell, editable, onFocus }: Props) 
   const base = Number.isFinite(radix) && radix >= 2 ? radix : 10;
   const showBase = base !== 10 && kind !== "decimalArithmetic";
   const headers = placeHeaders(width, base);
-  const carry = (row: WorkingRow) => showBase && row.role === "Carry";
+  const isNba = isNumberBaseAddition(attrs);
+  const carry = (row: WorkingRow) => (isNba || showBase) && row.role === "Carry";
+  const lastAddend = [...rows].reverse().find((row) => row.role === "Second number" || !!row.symbol && row.role !== "Result") ?? rows[rows.length - 2];
 
   return (
     <table className="border-collapse font-mono text-[15px] leading-none" data-builder-skin="vertical">
@@ -125,14 +136,23 @@ function VerticalSkin({ group, entries, sensorCell, editable, onFocus }: Props) 
         </tr>
       </thead>
       <tbody>
-        {rows.map((row, r) => (
+        {rows.map((row, r) => {
+          const isCarry = carry(row);
+          const underAddend = lastAddend != null && row === lastAddend;
+          const aboveAnswer = !!row.rule;
+          return (
           <tr
             key={r}
             data-working-row={row.role}
-            className={carry(row) ? "text-[12px] text-current/70" : undefined}
+            data-carry-row={isCarry ? "1" : undefined}
+            className={isCarry ? "text-current/70" : undefined}
+            style={{
+              borderBottom: underAddend ? "2px solid currentColor" : undefined,
+              borderTop: aboveAnswer ? "2px solid currentColor" : undefined,
+            }}
           >
             <td className="w-6 pr-1 text-center opacity-80" aria-hidden="true">
-              {carry(row) ? "←" : row.symbol ?? ""}
+              {isCarry ? <span data-carry-label="">R</span> : row.symbol ?? ""}
             </td>
             {Array.from({ length: width }, (_, c) => {
               const k = cellKey(r, c);
@@ -147,18 +167,19 @@ function VerticalSkin({ group, entries, sensorCell, editable, onFocus }: Props) 
                   retained={retained}
                   editable={editable !== false}
                   onFocus={onFocus}
-                  style={row.rule ? { boxShadow: "inset 0 2px 0 currentColor" } : undefined}
+                  invisible={isNba}
+                  compact={isCarry}
                 />
               );
             })}
             {showBase && (
               <td className="pl-0.5 align-baseline">
-                {!carry(row) && <sub data-base-label aria-label={`base ${base}`}>{base}</sub>}
-                {carry(row) && <span aria-hidden="true" className="opacity-70">→</span>}
+                {!isCarry && <sub data-base-label aria-label={`base ${base}`}>{base}</sub>}
               </td>
             )}
           </tr>
-        ))}
+          );
+        })}
       </tbody>
     </table>
   );

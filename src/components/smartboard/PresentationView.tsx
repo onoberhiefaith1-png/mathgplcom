@@ -57,6 +57,7 @@ import {
   expectedCellValue,
   isCellCorrect,
   trackLabel,
+  chipsForTableLine,
 
 
   type TableEntries,
@@ -169,7 +170,8 @@ import { mergeSavedLineOwners, sanitizeLineOwners, type LineOwners } from "@/lib
 import { asciiWithCaret, rowToGameMirror } from "@/lib/smartboard/rowCaret";
 import { canGameMoveVertical, gameMoveVertical, newSlotEntry } from "@/lib/smartboard/gameSensor";
 import { type LineBulb } from "./LineStatusRail";
-import { cellKey, holdNumberBaseAdditionTokens, isTableObjectEvent } from "@/lib/floating/tableGrid";
+import { cellKey, holdNumberBaseAdditionTokens, isMathBuilderActivity, isTableObjectEvent } from "@/lib/floating/tableGrid";
+import { onPlaceFloatingToken } from "@/lib/smartboard/placeFloatingToken";
 import { SmartLineLayer, type SmartLine, newSmartLine } from "./SmartLineLayer";
 import { BoxLayer, type MagnetBox, newMagnetBox } from "./BoxLayer";
 import { BoardToolLayer } from "./BoardToolLayer";
@@ -3439,7 +3441,24 @@ const PresentationView = ({
   // below), but the displayed line and the sensor start from the top.
 
 
-  const activeReservoir = activeReservoirIdx >= 0 ? reservoirs[activeReservoirIdx] : undefined;
+  const rawActiveReservoir = activeReservoirIdx >= 0 ? reservoirs[activeReservoirIdx] : undefined;
+  const chipGroups = useMemo(
+    () => buildTableGroups(rawActiveReservoir?.lines ?? []),
+    [rawActiveReservoir],
+  );
+  const activeReservoir = useMemo(() => {
+    const res = rawActiveReservoir;
+    if (!res) return res;
+    if (!chipGroups.some((group) => isMathBuilderActivity(group.grid))) return res;
+    const fragments: string[] = [];
+    const lines = res.lines.map((line, idx) => {
+      const fillers = chipsForTableLine(groupForLine(chipGroups, idx), idx, line.fillers ?? []);
+      const start = fragments.length;
+      fragments.push(...fillers);
+      return { ...line, fillers, fragmentStart: start, fragmentEnd: fragments.length };
+    });
+    return { ...res, fragments, lines };
+  }, [rawActiveReservoir, chipGroups]);
 
   /* ── LIVE CLASSROOM: the floating number is ONE shared object ─────────────
      The client holding edit rights publishes the arrangement itself (lines and
@@ -3925,16 +3944,24 @@ const PresentationView = ({
   const writeIntoTableCell = useCallback(
     (text: string): boolean => {
       if (!activeTableGroup) return false;
-      if (openTableObjId !== activeTableGroup.objId) return false;
+      // A placed, expanded table is enough — don't drop a chip just because
+      // the workspace flag has not caught up after a cell tap.
+      if (openTableObjId !== activeTableGroup.objId && !activeTablePlaced) return false;
       const key = tableSensorCell
         ?? firstOpenCell(activeTableGroup, activeTableEntries, activeLineIdx);
       if (!key || isRetained(activeTableGroup, key)) return false;
+      const value = String(text ?? "").trim();
+      if (isMathBuilderActivity(activeTableGroup.grid)) {
+        setTableEntry(activeTableGroup.objId, key, value);
+      }
       setTableSensorCellFor(activeTableGroup.objId, key);
-      setTableInsertion({ objId: activeTableGroup.objId, key, source: text, nonce: ++tableInsertionNonce.current });
+      setTableInsertion({ objId: activeTableGroup.objId, key, source: value, nonce: ++tableInsertionNonce.current });
       return true;
     },
-    [activeTableGroup, openTableObjId, tableSensorCell, activeTableEntries, activeLineIdx, setTableSensorCellFor],
+    [activeTableGroup, openTableObjId, activeTablePlaced, tableSensorCell, activeTableEntries, activeLineIdx, setTableSensorCellFor, setTableEntry],
   );
+
+  useEffect(() => onPlaceFloatingToken((token) => { writeIntoTableCell(token); }), [writeIntoTableCell]);
 
   // Completion → next row/column; last one ends the activity and the lesson
   // advances to the following line. Driven by the HIDDEN validation state:
@@ -6043,9 +6070,13 @@ const PresentationView = ({
     for (let k = 0; k < guidedLines.length; k++) {
       const target = guidedLines[k];
       if (!target?.lineId) continue;
-      const expectedFrags = (activeReservoir?.fragments ?? [])
-        .slice(target.fragmentStart, target.fragmentEnd)
-        .filter(Boolean);
+      const expectedFrags = chipsForTableLine(
+        groupForLine(tableGroups, k),
+        k,
+        (activeReservoir?.fragments ?? [])
+          .slice(target.fragmentStart, target.fragmentEnd)
+          .filter(Boolean),
+      );
       floatingTokens[target.lineId] = expectedFrags;
 
       // The engine's binding is the truth for every visited line. Only lines
@@ -6113,15 +6144,16 @@ const PresentationView = ({
 
     };
 
-  }, [freeLines, guidedLines, activeReservoir, activeLayout, current?.id, activeLineIdx, diagramResults]);
+  }, [freeLines, guidedLines, tableGroups, activeReservoir, activeLayout, current?.id, activeLineIdx, diagramResults]);
 
   // Same-page feed. When the Evaluation panel lives in THIS page (the
   // Floating Number test sitting) realtime broadcasts never come back to
   // their own tab, so the identical payload also goes through the in-page
   // bridge. Null outside a test sitting — remote mirroring is untouched.
+  const liveStudentId = selfId || (testMode ? boardStudentId : null);
   const localLiveChan = useMemo(
-    () => (testMode && assessmentId && selfId ? localLiveChannel(assessmentId, selfId) : null),
-    [testMode, assessmentId, selfId],
+    () => (testMode && assessmentId && liveStudentId ? localLiveChannel(assessmentId, liveStudentId) : null),
+    [testMode, assessmentId, liveStudentId],
   );
   const liveFeedActive = liveChanReady || !!localLiveChan;
 
@@ -8602,7 +8634,7 @@ const PresentationView = ({
                   portalTarget={embedded ? embeddedDock : focusedGameTableId ? focusedTableDock : null}
                   displayStyle={floatingDisplayStyle}
                   chromeFg={palette.chromeFg}
-                  reservoirs={reservoirs}
+                  reservoirs={reservoirs.map((res, idx) => (idx === activeReservoirIdx && activeReservoir ? activeReservoir : res))}
                   viewIdx={viewReservoirIdx >= 0 ? viewReservoirIdx : Math.max(0, activeReservoirIdx)}
                   activeIdx={activeReservoirIdx}
                   visible={

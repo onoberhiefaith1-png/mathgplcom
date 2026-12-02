@@ -10,7 +10,7 @@
 
 import type { ReservoirLine } from "@/lib/smartboard/presentation";
 import type { FloatingTableRef } from "@/lib/lessonnotes/floatingCompile";
-import { cellKey, parseCellKey } from "@/lib/floating/tableGrid";
+import { cellKey, generateTableLines, isMathBuilderActivity, parseCellKey } from "@/lib/floating/tableGrid";
 import { samePlotPoint, unorderedPlot } from "@/lib/lessonnotes/assets/plotWorking";
 import { canonicalLeaves, intervalEndpoint, matchesBestFit } from "@/lib/lessonnotes/assets/statsWorking";
 import { categoryKey } from "@/lib/lessonnotes/assets/classificationWorking";
@@ -129,10 +129,16 @@ export const trackOf = (group: TableGroup, lineIdx: number): number | null => {
   return pos;
 };
 
+/** Generated lines for this group, in the same order as memberLineIdxs. */
+const generatedLinesFor = (group: TableGroup) =>
+  generateTableLines(group.grid, group.orientation === "column" ? "column" : "row");
+
 /** Every cell the given member line owns, in reading order. */
 export const cellKeysForLine = (group: TableGroup, lineIdx: number): string[] => {
   const track = trackOf(group, lineIdx);
   if (track === null) return [];
+  const generated = generatedLinesFor(group)[track];
+  if (generated?.cellKeys?.length) return generated.cellKeys;
   const { rows, cols } = group.grid;
   return group.orientation === "row"
     ? Array.from({ length: cols }, (_, c) => cellKey(track, c))
@@ -143,6 +149,13 @@ export const cellKeysForLine = (group: TableGroup, lineIdx: number): string[] =>
 export const lineIdxForCell = (group: TableGroup, key: string): number | null => {
   const pos = parseCellKey(key);
   if (!pos) return null;
+  const generated = generatedLinesFor(group);
+  const found = generated.findIndex((line) => line.cellKeys.some((cell) => {
+    const at = parseCellKey(cell);
+    if (!at) return false;
+    return group.orientation === "column" ? at.c === pos.c : at.r === pos.r;
+  }));
+  if (found >= 0) return group.memberLineIdxs[found] ?? null;
   const track = group.orientation === "row" ? pos.r : pos.c;
   return group.memberLineIdxs[track] ?? null;
 };
@@ -158,6 +171,29 @@ export const expectedCellValue = (group: TableGroup, key: string): string => {
   const pos = parseCellKey(key);
   if (!pos) return "";
   return String(group.grid.cells?.[pos.r]?.[pos.c] ?? "");
+};
+
+/** Cells the student must actually fill — empty padding places are omitted. */
+export const requiredCellKeysForLine = (group: TableGroup, lineIdx: number): string[] =>
+  cellKeysForLine(group, lineIdx).filter((key) => expectedCellValue(group, key).trim().length > 0);
+
+/** The correct floating-number group for this line: the teacher's non-empty
+ *  values, in place order. Empty padded places are never turned into a 0
+ *  and cannot leak in from a neighbouring line. */
+export const expectedTokensForLine = (group: TableGroup, lineIdx: number): string[] =>
+  requiredCellKeysForLine(group, lineIdx).map((key) => expectedCellValue(group, key).trim());
+
+/** Prefer the grid's own tokens for a Math Builder line so a stale or
+ *  off-by-one saved capture (for example 0 1 1 1 0 instead of 1 0 1 1)
+ *  cannot reach the board or the evaluation panel. */
+export const chipsForTableLine = (
+  group: TableGroup | null | undefined,
+  lineIdx: number,
+  fallback: string[] = [],
+): string[] => {
+  if (!group || !isMathBuilderActivity(group.grid)) return fallback;
+  const tokens = expectedTokensForLine(group, lineIdx);
+  return tokens.length ? tokens : fallback;
 };
 
 function matchesUnorderedEntry(
@@ -187,7 +223,8 @@ export const isCellCorrect = (
 ): boolean => {
   const expected = expectedCellValue(group, key).trim();
   const given = String(entries[key] ?? "").trim();
-  if (!given) return false;
+  // An empty padded place is correct when left blank; a required cell is not.
+  if (!given) return !expected;
   if (!expected) return true; // blank teacher cell — any answer accepted
   const attrs = group.grid.structureAttrs;
   if (group.grid.structureId === "builderplot") {
@@ -262,9 +299,12 @@ export const firstOpenCell = (
   entries: TableEntries,
   lineIdx: number,
 ): string | null =>
-  editableCellsForLine(group, lineIdx).find(
+  requiredCellKeysForLine(group, lineIdx).find(
+    (k) => !isRetained(group, k) && !String(entries[k] ?? "").trim(),
+  ) ?? editableCellsForLine(group, lineIdx).find(
     (k) => !String(entries[k] ?? "").trim(),
-  ) ?? editableCellsForLine(group, lineIdx)[0] ?? null;
+  ) ?? requiredCellKeysForLine(group, lineIdx)[0]
+    ?? editableCellsForLine(group, lineIdx)[0] ?? null;
 
 /** Next member line still incomplete (used for auto-advance). */
 export const nextOpenLine = (
@@ -285,8 +325,11 @@ export const nextOpenLine = (
 
 /** "Row 3" / "Column 2" — the orientation-aware assessment label. */
 export const trackLabel = (group: TableGroup, lineIdx: number): string => {
-  const track = trackOf(group, lineIdx);
-  if (track === null) return group.orientation === "row" ? "Row" : "Column";
+  const pos = cellKeysForLine(group, lineIdx).map(parseCellKey).find(Boolean);
+  const track = pos
+    ? (group.orientation === "column" ? pos.c : pos.r)
+    : trackOf(group, lineIdx);
+  if (track === null || track === undefined) return group.orientation === "row" ? "Row" : "Column";
   if (group.orientation === "column") {
     const header = group.grid.headers?.[track]?.trim();
     return header ? `Column ${track + 1} — ${header}` : `Column ${track + 1}`;
@@ -343,7 +386,9 @@ export const tableValidation = (
     lineIdx,
     label: trackLabel(group, lineIdx),
     complete: isLineComplete(group, entries, lineIdx),
-    cells: cellKeysForLine(group, lineIdx).map((key) => {
+    cells: cellKeysForLine(group, lineIdx)
+      .filter((key) => isRetained(group, key) || expectedCellValue(group, key).trim() || String(entries[key] ?? "").trim())
+      .map((key) => {
       const expected = expectedCellValue(group, key);
       const given = String(entries[key] ?? "");
       const status: TableCellStatus["status"] = isRetained(group, key)
