@@ -64,6 +64,7 @@ import {
   type TableValidation,
 } from "@/lib/smartboard/tableActivity";
 import { tableBoardAnchorRow } from "@/lib/smartboard/tableBoardAnchor";
+import { boardFontVars } from "@/lib/smartboard/boardText";
 import { SmartboardRootContext } from "./SmartboardRoot";
 import AiEditWorkspace from "./AiEditWorkspace";
 import type { EditTarget, MirrorUiStatus } from "@/lib/smartboard/manualEdit/types";
@@ -8195,6 +8196,9 @@ const PresentationView = ({
                   left: grid.MARGIN_LEFT,
                   right: 32,
                   zIndex: 26,
+                  // The board's writing size (zoom × text size), so the table
+                  // and every diagram in it follow the solution text exactly.
+                  ...boardFontVars(grid.FONT_PX, profile),
                 }}
               >
                 <TableActivityStage
@@ -9865,6 +9869,9 @@ const PresentationView = ({
                   ...(gameTablesOnWritingSurface ? { zoom: tableScale } : { transform: `scale(${tableScale})` }),
                   transformOrigin: "top left",
                   width: `${100 / tableScale}%`,
+                  // Same writing size, hand and weight as the board (the
+                  // Table Size control then scales it from there).
+                  ...boardFontVars(grid.FONT_PX, profile),
                 }}
               >
                 <TableActivityStage
@@ -9876,6 +9883,7 @@ const PresentationView = ({
                   open
                   editable
                   lessonNoteFidelity
+                  boardScaled
                   isTeacher={isTeacher}
                   fitToSurface={gameTablesOnWritingSurface}
                   inkColor={gameInkColor ?? ink}

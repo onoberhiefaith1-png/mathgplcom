@@ -160,8 +160,9 @@ describe("NB-23b invisible NBA board, carry row and chips", () => {
 
     const second = document.querySelector<HTMLElement>('[data-working-row="Second number"]')!;
     const result = document.querySelector<HTMLElement>('[data-working-row="Result"]')!;
-    expect(second.style.borderBottom).toContain("2px");
-    expect(result.style.borderTop).toContain("2px");
+    // Rule lines are em of the board text, so they scale with the zoom.
+    expect(second.style.borderBottom).toContain("0.07em");
+    expect(result.style.borderTop).toContain("0.07em");
     const headings = [...document.querySelectorAll("thead th")].map((el) => el.textContent?.trim()).filter(Boolean);
     expect(headings.length).toBeGreaterThan(0);
     expect(document.querySelector("[data-base-label]")?.textContent).toBe("2");
@@ -178,7 +179,8 @@ describe("NB-23b invisible NBA board, carry row and chips", () => {
     const cell = row.querySelector<HTMLElement>('[data-sb-cell="0:0"]')!;
     expect(cell.getAttribute("data-sb-carry")).toBe("1");
     expect(cell.textContent?.trim()).toBe("1");
-    expect(cell.style.height).toBe("0.925rem");
+    // Half-size font on the same em box: a carry cell is half a value cell.
+    expect(cell.style.height).toBe("1.6em");
     expect(cell.style.fontSize).toBe("0.5em");
   });
 

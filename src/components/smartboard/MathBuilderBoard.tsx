@@ -6,6 +6,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { cellKey, parseCellKey } from "@/lib/floating/tableGrid";
+import { boardFontSize, boardHairline, boardInkText } from "@/lib/smartboard/boardText";
 import { VennDiagramSvg } from "@/components/lessonnotes/extensions/visuals/mathBuilders/VennDiagramSvg";
 import {
   VENN_REGIONS,
@@ -100,16 +101,18 @@ function ValueCell({
       onClick={(e) => selectCell(e, editable, retained, cell, onFocus)}
       className="p-0 text-center tabular-nums"
       style={{
-        borderWidth: hideBox ? 0 : 1,
+        borderWidth: hideBox ? 0 : boardHairline(0.04),
         borderStyle: "solid",
         borderColor: sensor ? "hsl(40 85% 55%)" : hideBox ? "transparent" : "currentColor",
-        outline: sensor ? "2px solid hsl(40 85% 55%)" : "none",
+        outline: sensor ? `${boardHairline(0.06)} solid hsl(40 85% 55%)` : "none",
         outlineOffset: sensor ? -1 : undefined,
         background: sensor ? "hsla(40, 85%, 55%, 0.16)" : "transparent",
-        minWidth: compact ? "0.875rem" : "1.75rem",
-        width: compact ? "0.875rem" : undefined,
-        height: compact ? "0.925rem" : "1.85rem",
-        padding: compact ? "0 2px" : "2px 5px",
+        // em of THIS cell: a carry cell (font 0.5em) is exactly half a value
+        // cell, and both follow the board writing size.
+        minWidth: "1.5em",
+        width: compact ? "1.5em" : undefined,
+        height: "1.6em",
+        padding: compact ? "0 0.15em" : "0.1em 0.3em",
         fontSize: compact ? "0.5em" : undefined,
         lineHeight: compact ? 1 : undefined,
         cursor: retained || !editable ? "default" : "pointer",
@@ -136,12 +139,12 @@ function VerticalSkin({ group, entries, sensorCell, editable, onFocus }: Props) 
   const lastAddend = [...rows].reverse().find((row) => row.role === "Second number" || !!row.symbol && row.role !== "Result") ?? rows[rows.length - 2];
 
   return (
-    <table className="border-collapse font-mono text-[15px] leading-none" data-builder-skin="vertical">
+    <table className="border-collapse leading-none" style={{ fontSize: "1em" }} data-builder-skin="vertical">
       <thead>
         <tr>
-          <th className="w-6 pr-1" />
+          <th style={{ width: "1.5em", paddingRight: "0.25em" }} />
           {headers.map((h, c) => (
-            <th key={c} className="whitespace-nowrap px-1 py-0.5 text-center font-sans text-[11px] font-semibold opacity-80">
+            <th key={c} className="whitespace-nowrap text-center" style={{ fontSize: "1em", padding: "0.2em 0.4em" }}>
               {h}
             </th>
           ))}
@@ -158,13 +161,12 @@ function VerticalSkin({ group, entries, sensorCell, editable, onFocus }: Props) 
             key={r}
             data-working-row={row.role}
             data-carry-row={isCarry ? "1" : undefined}
-            className={isCarry ? "text-current/70" : undefined}
-            style={{
-              borderBottom: underAddend ? "2px solid currentColor" : undefined,
-              borderTop: aboveAnswer ? "2px solid currentColor" : undefined,
+                        style={{
+              borderBottom: underAddend ? `${boardHairline(0.07)} solid currentColor` : undefined,
+              borderTop: aboveAnswer ? `${boardHairline(0.07)} solid currentColor` : undefined,
             }}
           >
-            <td className="w-6 pr-1 text-center opacity-80" aria-hidden="true">
+            <td className="text-center" style={{ width: "1.5em", paddingRight: "0.25em" }} aria-hidden="true">
               {isCarry ? <span data-carry-label="">R</span> : row.symbol ?? ""}
             </td>
             {Array.from({ length: width }, (_, c) => {
@@ -186,7 +188,7 @@ function VerticalSkin({ group, entries, sensorCell, editable, onFocus }: Props) 
               );
             })}
             {showBase && (
-              <td className="pl-0.5 align-baseline">
+              <td className="align-baseline" style={{ paddingLeft: "0.1em" }}>
                 {!isCarry && <sub data-base-label aria-label={`base ${base}`}>{base}</sub>}
               </td>
             )}
@@ -206,12 +208,12 @@ function GridSkin({
   const glyphs = ((grid as { staticGlyphs?: Record<string, string> }).staticGlyphs ?? {});
   const headers = grid.headers ?? [];
   return (
-    <table className="border-collapse font-mono text-[15px] leading-none" data-builder-skin="grid">
+    <table className="border-collapse leading-none" style={{ fontSize: "1em" }} data-builder-skin="grid">
       {headers.some((h) => String(h ?? "").trim()) && (
         <thead>
           <tr>
             {headers.map((h, c) => (
-              <th key={c} className="whitespace-nowrap px-1 py-0.5 text-center font-sans text-[11px] font-semibold opacity-80">
+              <th key={c} className="whitespace-nowrap text-center" style={{ fontSize: "1em", padding: "0.2em 0.4em" }}>
                 {String(h ?? "").trim() || "\u00A0"}
               </th>
             ))}
@@ -228,7 +230,7 @@ function GridSkin({
               const value = structural ? String(glyphs[k] ?? grid.cells?.[r]?.[c] ?? "") : cellValue(group, entries, k);
               if (structural || (leadingStatic && c === 0 && retained)) {
                 return (
-                  <td key={k} data-sb-cell={k} data-sb-locked="1" className="px-1 text-center opacity-80">
+                  <td key={k} data-sb-cell={k} data-sb-locked="1" className="text-center" style={{ padding: "0 0.25em" }}>
                     {value || "\u00A0"}
                   </td>
                 );
@@ -260,16 +262,16 @@ function KeySkin({ group, entries, sensorCell, editable, onFocus, kind }: Props 
   const nums = values.map((v) => Number(v) || 0);
   const total = nums.reduce((a, b) => a + b, 0) || 1;
   return (
-    <div className="flex flex-wrap items-start gap-4" data-builder-skin={kind}>
+    <div className="flex flex-wrap items-start" style={{ gap: "1em" }} data-builder-skin={kind}>
       {kind === "builderbar" && (
-        <div className="flex items-end gap-1.5 h-24" aria-hidden="true">
+        <div className="flex items-end" style={{ gap: "0.4em", height: "6.4em" }} aria-hidden="true">
           {nums.map((n, i) => (
-            <div key={i} className="w-6 rounded-t bg-current/70" style={{ height: `${Math.max(4, (n / Math.max(1, ...nums, 1)) * 100)}%` }} />
+            <div key={i} className="rounded-t bg-current/70" style={{ width: "1.6em", height: `${Math.max(4, (n / Math.max(1, ...nums, 1)) * 100)}%` }} />
           ))}
         </div>
       )}
       {kind === "builderpie" && (
-        <svg width="88" height="88" viewBox="0 0 88 88" aria-hidden="true">
+        <svg width="5.9em" height="5.9em" viewBox="0 0 88 88" aria-hidden="true">
           {(() => {
             let angle = 0;
             const cx = 44, cy = 44, r = 36;
@@ -284,7 +286,7 @@ function KeySkin({ group, entries, sensorCell, editable, onFocus, kind }: Props 
           })()}
         </svg>
       )}
-      <table className="border-collapse font-mono text-[15px]">
+      <table className="border-collapse" style={{ fontSize: "1em" }}>
         <tbody>
           {Array.from({ length: rows }, (_, r) => {
             const k = cellKey(r, 0);
@@ -292,7 +294,7 @@ function KeySkin({ group, entries, sensorCell, editable, onFocus, kind }: Props 
             const value = cellValue(group, entries, k);
             return (
               <tr key={k}>
-                <th className="pr-2 text-left font-sans text-[12px] font-semibold opacity-80">
+                <th className="text-left" style={{ fontSize: "0.8em", paddingRight: "0.5em" }}>
                   {labels[r] || `Item ${r + 1}`}
                 </th>
                 <ValueCell
@@ -311,6 +313,12 @@ function KeySkin({ group, entries, sensorCell, editable, onFocus, kind }: Props 
     </div>
   );
 }
+
+/** The Venn drawing is sized in em of the board text, so its labels (drawn in
+ *  viewBox units) come out at exactly one board text size: 400 units across
+ *  VENN_BOX_EM em means one em = 400 / VENN_BOX_EM units. */
+const VENN_BOX_EM = 20;
+const VENN_VIEWBOX_W = 400;
 
 /** VENN (NB-27): the real diagram — rectangle, two circles, set names,
  *  universal label and the teacher's shading — with one placeholder at each
@@ -343,11 +351,12 @@ function VennSkin({ group, entries, sensorCell, editable, onFocus, correctKeys }
         onClick={(e) => selectCell(e, editable !== false, retained, k, onFocus)}
         className="inline-flex items-center justify-center rounded-sm tabular-nums"
         style={{
-          minWidth: "2.25rem",
-          height: "1.9rem",
-          padding: "0 6px",
-          border: `1px solid ${sensor ? "hsl(40 85% 55%)" : "currentColor"}`,
-          outline: sensor ? "2px solid hsl(40 85% 55%)" : "none",
+          minWidth: "1.7em",
+          height: "1.6em",
+          padding: "0 0.3em",
+          font: "inherit",
+          border: `${boardHairline(0.04)} solid ${sensor ? "hsl(40 85% 55%)" : "currentColor"}`,
+          outline: sensor ? `${boardHairline(0.06)} solid hsl(40 85% 55%)` : "none",
           background: sensor ? "hsla(40, 85%, 55%, 0.16)" : "hsla(0, 0%, 100%, 0.7)",
           color: "inherit",
           cursor: retained || editable === false ? "default" : "pointer",
@@ -360,10 +369,11 @@ function VennSkin({ group, entries, sensorCell, editable, onFocus, correctKeys }
   };
   const regionKeys = [0, 1, 2, 3].map((c) => cellKey(0, c));
   return (
-    <div className="relative block w-[30rem] max-w-full" style={{ aspectRatio: "2 / 1" }} data-builder-skin="venn">
+    <div className="relative block max-w-full" style={{ width: `${VENN_BOX_EM}em`, aspectRatio: "2 / 1" }} data-builder-skin="venn">
       <VennDiagramSvg
         names={names}
         shading={shading}
+        fontUnits={VENN_VIEWBOX_W / VENN_BOX_EM}
         universalText={hasUniversalCell ? undefined : universal.label || undefined}
         className="absolute inset-0 h-full w-full"
       />
@@ -388,7 +398,7 @@ function TreeSkin(props: Props) {
   const root = String(attrs.source ?? attrs.root ?? group.grid.cells?.[0]?.[0] ?? "");
   return (
     <div className="inline-flex flex-col items-start gap-1" data-builder-skin="tree">
-      {root && <p className="font-sans text-[12px] opacity-70">Factor tree{root ? ` of ${root}` : ""}</p>}
+      {root && <p style={{ fontSize: "0.8em" }}>Factor tree{root ? ` of ${root}` : ""}</p>}
       <GridSkin group={group} entries={entries} sensorCell={sensorCell} editable={editable !== false} onFocus={onFocus} />
     </div>
   );
@@ -428,8 +438,10 @@ export function MathBuilderBoard({
       data-math-builder-board
       data-nba-board={isNumberBaseAddition(group.grid.structureAttrs) ? "1" : undefined}
       data-structure-id={structureId || undefined}
-      className="not-prose inline-block max-w-full"
-      style={{ color: ink, touchAction: "manipulation" }}
+      className="not-prose mx-auto block w-fit max-w-full"
+      // The board's standard writing size: text, cells, rules and diagrams
+      // below are all em of this, so zoom scales them together.
+      style={{ color: ink, touchAction: "manipulation", fontSize: boardFontSize(15), ...boardInkText() }}
     >
       {body}
     </div>

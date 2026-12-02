@@ -41,6 +41,7 @@ import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView"
 import { renderMathInline } from "@/lib/notebook/mathRender";
 import { MathCellEditor } from "@/components/math/MathCellEditor";
 import { useBoardNativeKeyboard } from "@/hooks/useBoardNativeKeyboard";
+import { boardFontSize, boardHairline, boardInkText } from "@/lib/smartboard/boardText";
 import { fitColumnWeights } from "@/lib/smartboard/tableColumnWeights";
 import { AxisPicker } from "@/components/lessonnotes/math-tools/TableGraphControls";
 import { TableGraphScreen } from "@/components/lessonnotes/math-tools/TableGraphScreen";
@@ -97,6 +98,11 @@ interface Props {
   /** Cells whose value already matches. Marked for rewards only; the text
    *  always keeps the chosen writing ink. */
   correctKeys?: ReadonlySet<string>;
+  /** Size the table's text, padding and borders as em of the board's writing
+   *  size (`--sb-font-px`). Default: on for the Smartboard (everything that is
+   *  not lesson-note fidelity). The Game passes true to match its writing
+   *  text while keeping the lesson note's authored proportions. */
+  boardScaled?: boolean;
 }
 
 const TableActivityStage = ({
@@ -126,6 +132,7 @@ const TableActivityStage = ({
   afterAdvanceControls,
   inkColor,
   correctKeys,
+  boardScaled: boardScaledProp,
 }: Props) => {
   const ink = inkColor ?? (dark ? "rgba(245,245,240,0.94)" : "#1a2230");
   // Writing never changes colour when it is correct: completion shows on the coin.
@@ -150,6 +157,19 @@ const TableActivityStage = ({
    *  (working above the blue line, answer below); both get this same height so
    *  neither looks like a thin, untypeable row. */
   const bandMinHeight = Math.ceil(Math.max(tableTextSize * 1.9, tableTextSize * 1.5 + cellPadY * 2));
+  // BOARD-SCALED TABLE (NB-28): on the Smartboard the table's text is the
+  // board's own writing size and every padding, border and band is em of it,
+  // so the table follows the board zoom exactly. Lesson-note fidelity (Game
+  // surface) keeps the authored pixel look.
+  const boardScaled = boardScaledProp ?? !lessonNoteFidelity;
+  // The authored table's own text size is the em the saved pads/widths are
+  // measured against, so its proportions survive at the board's text size.
+  const emBase = lessonNoteFidelity ? Math.max(9, tableTextSize) : 16;
+  const padCss = boardScaled ? `${cellPadY / emBase}em ${cellPadX / emBase}em` : `${cellPadY}px ${cellPadX}px`;
+  const borderPx = boardScaled ? boardHairline(0.04) : `${borderWidth}px`;
+  const bandEm = Math.max(1.9, 1.5 + (cellPadY * 2) / emBase);
+  const bandMin = (measuredPx = 0): number | string =>
+    boardScaled ? `max(${Math.ceil(measuredPx)}px, ${bandEm}em)` : Math.max(measuredPx, bandMinHeight);
   
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [subcellRowHeights, setSubcellRowHeights] = useState<Record<number, number>>({});
@@ -383,6 +403,10 @@ const TableActivityStage = ({
     // that can overflow and clip the last column.
     if (fitToSurface) return 0;
     const text = String(header ?? "").trim();
+    if (boardScaled) {
+      const authoredEm = (lessonNoteFidelity ? (grid.colWidths?.[c] ?? 72) : 74) / emBase;
+      return `${Math.max(authoredEm, text ? Math.max(3, (text.length + 1) * 0.62) : 0)}em`;
+    }
     const fromHeader = text ? Math.max(48, (text.length + 1) * Math.max(9, (tableTextSize || 16) * 0.62)) : 0;
     const authored = lessonNoteFidelity ? (grid.colWidths?.[c] ?? 72) : 74;
     return Math.max(authored, fromHeader);
@@ -455,19 +479,19 @@ const TableActivityStage = ({
       )}
 
       {open && !(grid as any).object && !isMathBuilderActivity(grid) && !(structureId && canRenderStructure(structureId)) && (
-        <div data-table-frame className={fitToSurface ? "mt-1.5 w-full min-w-0 overflow-hidden" : "mt-1.5 overflow-auto"} style={{ maxWidth: "100%" }}>
+        <div data-table-frame className={fitToSurface ? "mt-1.5 w-full min-w-0 overflow-hidden" : "mt-1.5 overflow-auto"} style={{ maxWidth: "100%", textAlign: boardScaled && !fitToSurface ? "center" : undefined }}>
           <div className={isMatrix ? "inline-flex items-stretch gap-2" : fitToSurface ? "block w-full min-w-0" : "inline-block max-w-full"}>
             {isMatrix && matrixBrackets?.left && (
-              <span className="select-none text-[48px] leading-none" style={{ color: ink }}>{matrixBrackets.left}</span>
+              <span className="select-none leading-none" style={{ color: ink, fontSize: boardScaled ? "3em" : 48 }}>{matrixBrackets.left}</span>
             )}
           <table
-            className={isMatrix ? "border-separate border-spacing-x-4 border-spacing-y-2 text-[18px]" : "border-collapse"}
-            style={{ color: ink, fontSize: tableTextSize, ...(fitToSurface && !isMatrix ? { width: "100%", maxWidth: "100%", tableLayout: "fixed" } : {}) }}
+            className={isMatrix ? "border-separate border-spacing-x-4 border-spacing-y-2" : "border-collapse"}
+            style={{ color: ink, fontSize: boardScaled ? boardFontSize(16) : tableTextSize, ...(boardScaled ? boardInkText() : {}), ...(fitToSurface && !isMatrix ? { width: "100%", maxWidth: "100%", tableLayout: "fixed" } : {}) }}
           >
             {!isMatrix && lessonNoteFidelity && (
               <colgroup>
                 {Array.from({ length: grid.cols }, (_, c) => (
-                  <col key={`col-${c}`} style={fitToSurface ? { width: `${100 * columnWeights[c] / totalColumnWeight}%` } : { width: grid.colWidths?.[c] ?? 72, minWidth: 72 }} />
+                  <col key={`col-${c}`} style={fitToSurface ? { width: `${100 * columnWeights[c] / totalColumnWeight}%` } : boardScaled ? { width: `${(grid.colWidths?.[c] ?? 72) / emBase}em`, minWidth: `${72 / emBase}em` } : { width: grid.colWidths?.[c] ?? 72, minWidth: 72 }} />
                 ))}
               </colgroup>
             )}
@@ -481,8 +505,8 @@ const TableActivityStage = ({
                       data-table-header
                       className="whitespace-nowrap text-center"
                       style={{
-                        border: `${borderWidth}px solid ${border}`,
-                        padding: `${cellPadY}px ${cellPadX}px`,
+                        border: `${borderPx} solid ${border}`,
+                        padding: padCss,
                         minWidth: headerMinWidth(h, c),
                         textAlign: lessonNoteFidelity ? (savedStyle?.textAlign ?? "center") : "center",
                         fontWeight: savedStyle?.headerBold === false ? 400 : 700,
@@ -523,7 +547,7 @@ const TableActivityStage = ({
                     const subVal = String(entries[subKey(k)] ?? "");
                     // Answer band matches the working band above it, and every
                     // band in the row is the same height.
-                    const answerMinHeight = rowHasSub ? Math.max(subcellRowHeights[r] ?? 0, bandMinHeight) : bandMinHeight;
+                    const answerMinHeight = rowHasSub ? bandMin(subcellRowHeights[r] ?? 0) : bandMin(0);
 
                     return (
                       <td
@@ -550,7 +574,7 @@ const TableActivityStage = ({
                         style={{
                           border: isSensor
                             ? "2px solid hsl(40 85% 55%)"
-                            : isMatrix ? "1px solid transparent" : `${borderWidth}px solid ${border}`,
+                            : isMatrix ? "1px solid transparent" : `${borderPx} solid ${border}`,
                           background: inActive
                             ? dark ? "rgba(255,215,120,0.10)" : "rgba(255,215,120,0.22)"
                             : undefined,
@@ -566,7 +590,7 @@ const TableActivityStage = ({
                             style={{
                               borderBottom: "2px solid hsl(217 85% 55%)",
                               background: subActive ? (dark ? "rgba(96,150,255,0.14)" : "rgba(59,130,246,0.08)") : undefined,
-                              minHeight: Math.max(subcellRowHeights[r] ?? 0, bandMinHeight),
+                              minHeight: bandMin(subcellRowHeights[r] ?? 0),
                             }}
                             onClick={(e) => {
                               // A cell with no Subcell of its own has nothing to type
@@ -615,7 +639,7 @@ const TableActivityStage = ({
                           </div>
                         )}
                         {retained || !editable ? (
-                          <span data-sb-cell={k} data-sb-locked="1" data-correct-cell={correctKeys?.has(k) ? "1" : undefined} className={`block ${fitToSurface ? "whitespace-pre-wrap break-words" : "whitespace-nowrap"} opacity-90`} style={{ padding: `${cellPadY}px ${cellPadX}px`, color: colorFor(k), minHeight: answerMinHeight }}>
+                          <span data-sb-cell={k} data-sb-locked="1" data-correct-cell={correctKeys?.has(k) ? "1" : undefined} className={`block ${fitToSurface ? "whitespace-pre-wrap break-words" : "whitespace-nowrap"}${boardScaled ? "" : " opacity-90"}`} style={{ padding: padCss, color: colorFor(k), minHeight: answerMinHeight }}>
                             {String(value ?? "").trim()
                               ? renderMathInline(String(value), `tas-c-${group.objId}-${k}`)
                               : "\u00A0"}
@@ -623,7 +647,7 @@ const TableActivityStage = ({
                         ) : editing ? (
                           // THE universal math editor inside the cell: `@` asset
                           // picker, `#`/`##` powers and indices, `/` fractions.
-                          <span data-sb-cell={k} data-correct-cell={correctKeys?.has(k) ? "1" : undefined} className="block" style={{ padding: `${cellPadY}px ${cellPadX}px`, color: colorFor(k), minHeight: answerMinHeight }}>
+                          <span data-sb-cell={k} data-correct-cell={correctKeys?.has(k) ? "1" : undefined} className="block" style={{ padding: padCss, color: colorFor(k), minHeight: answerMinHeight }}>
                             <MathCellEditor
  suppressNativeKeyboard={noNativeKb}
                               value={String(entries[k] ?? "")}
@@ -650,7 +674,7 @@ const TableActivityStage = ({
                             data-sb-cell={k}
                             data-correct-cell={correctKeys?.has(k) ? "1" : undefined}
                             className={`relative block cursor-text ${fitToSurface ? "whitespace-pre-wrap break-words" : "whitespace-nowrap"}`}
-                            style={{ padding: `${cellPadY}px ${cellPadX}px`, color: colorFor(k), minHeight: answerMinHeight }}
+                            style={{ padding: padCss, color: colorFor(k), minHeight: answerMinHeight }}
                           >
                             {String(value ?? "").trim()
                               ? renderMathInline(String(value), `tas-c-${group.objId}-${k}`)
@@ -665,7 +689,7 @@ const TableActivityStage = ({
             </tbody>
           </table>
             {isMatrix && matrixBrackets?.right && (
-              <span className="select-none text-[48px] leading-none" style={{ color: ink }}>{matrixBrackets.right}</span>
+              <span className="select-none leading-none" style={{ color: ink, fontSize: boardScaled ? "3em" : 48 }}>{matrixBrackets.right}</span>
             )}
           </div>
         </div>

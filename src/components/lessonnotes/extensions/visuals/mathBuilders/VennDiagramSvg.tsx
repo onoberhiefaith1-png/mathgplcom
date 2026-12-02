@@ -8,12 +8,16 @@ interface Props {
    *  placeholder sits there instead). */
   universalText?: string;
   className?: string;
+  /** Text size in drawing units (the box is 400 wide). Omit for the default.
+   *  The Smartboard passes the value that makes the labels exactly one board
+   *  text size, because it sizes the whole drawing in em of the board text. */
+  fontUnits?: number;
 }
 
 /** The real two-set Venn drawing — rectangle, two circles, set names and the
  *  teacher's per-region shading. Shared by the lesson-note editor and the
  *  Smartboard so both show the same diagram. */
-export function VennDiagramSvg({ names, shading = {}, universalText, className }: Props) {
+export function VennDiagramSvg({ names, shading = {}, universalText, className, fontUnits }: Props) {
   const id = "venn" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   return (
     <svg viewBox="0 0 400 200" className={className ?? "h-full w-full"} role="img" aria-label="Two-set Venn diagram" data-venn-svg>
@@ -50,10 +54,10 @@ export function VennDiagramSvg({ names, shading = {}, universalText, className }
       <circle cx="250" cy="96" r="75" fill="none" stroke="currentColor" strokeWidth="2" />
       {/* Set names sit inside the top of each circle so the top-right corner
           stays free for the universal-set label. */}
-      <text x="116" y="52" textAnchor="middle" fill="currentColor" data-venn-name="A">{names[0]}</text>
-      <text x="284" y="52" textAnchor="middle" fill="currentColor" data-venn-name="B">{names[1]}</text>
+      <text x="116" y="60" textAnchor="middle" fill="currentColor" fontSize={fontUnits} data-venn-name="A">{names[0]}</text>
+      <text x="284" y="60" textAnchor="middle" fill="currentColor" fontSize={fontUnits} data-venn-name="B">{names[1]}</text>
       {universalText && (
-        <text x="384" y="26" textAnchor="end" fill="currentColor" data-venn-universal-text>{universalText}</text>
+        <text x="384" y="26" textAnchor="end" fill="currentColor" fontSize={fontUnits} data-venn-universal-text>{universalText}</text>
       )}
     </svg>
   );
