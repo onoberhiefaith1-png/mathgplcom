@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { boardDom } from "./boardMountSupport";
 import { writeFloatingSize } from "@/lib/smartboard/floatingNumberSize";
@@ -58,10 +58,76 @@ const tiles = () => [...document.querySelectorAll<HTMLButtonElement>('button[tit
 const track = () => document.querySelector<HTMLElement>("[data-floating-chip-track]")
   ?? tiles()[0]?.parentElement?.parentElement as HTMLElement;
 
+const preview = () => document.querySelector<HTMLElement>("[data-floating-tile-preview]");
+const dispatchPointer = (tile: HTMLButtonElement, type: string, pointerType: string, clientY = 702, clientX = 120) => {
+  const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
+  Object.assign(event, { pointerType, pointerId: 1, isPrimary: true });
+  tile.dispatchEvent(event);
+};
+
+async function mountPreviewTile(label: string) {
+  dom = boardDom();
+  const { FloatingGameTile } = await import("../FloatingNumberPanel");
+  const insert = vi.fn();
+  await dom.render(<div data-floating-chip-track>
+    <FloatingGameTile label={label} color="#111" onClick={insert} />
+  </div>);
+  const tile = document.querySelector<HTMLButtonElement>("[data-floating-chip-tile]")!;
+  tile.getBoundingClientRect = () => ({ top: 700, left: 100, width: 44, height: 44 } as DOMRect);
+  tile.parentElement!.getBoundingClientRect = () => ({ top: 696 } as DOMRect);
+  return { tile, insert };
+}
+
 describe("floating number tray tiles", () => {
   afterEach(async () => {
     writeFloatingSize(1);
     await dom?.cleanup();
+  });
+
+  it("reveals the full formatted token above the tray on mouse hover", async () => {
+    const { tile, insert } = await mountPreviewTile("x=\\frac{123456}{789}+remainder");
+    await act(async () => dispatchPointer(tile, "pointerover", "mouse"));
+    expect(preview()?.style.top).toBe("684px");
+    expect(preview()?.textContent).toContain("remainder");
+    expect(preview()?.querySelector("[data-math-kind='fraction']")).not.toBeNull();
+    expect(tile.contains(preview())).toBe(false);
+    await act(async () => dispatchPointer(tile, "pointerout", "mouse"));
+    expect(preview()).toBeNull();
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("previews an upper-edge touch hold without typing and preserves a quick tap", async () => {
+    const { tile, insert } = await mountPreviewTile("remainder");
+    const click = () => tile.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        dispatchPointer(tile, "pointerdown", "touch");
+        vi.advanceTimersByTime(200);
+      });
+      expect(preview()?.textContent).toBe("remainder");
+      expect(insert).not.toHaveBeenCalled();
+      await act(async () => {
+        dispatchPointer(tile, "pointerup", "touch");
+        click();
+      });
+      expect(preview()).toBeNull();
+      expect(insert).not.toHaveBeenCalled();
+      await act(async () => {
+        dispatchPointer(tile, "pointerdown", "touch");
+        dispatchPointer(tile, "pointerup", "touch");
+        click();
+      });
+      expect(insert).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        dispatchPointer(tile, "pointerdown", "touch");
+        dispatchPointer(tile, "pointermove", "touch", 702, 160);
+        vi.advanceTimersByTime(200);
+      });
+      expect(preview()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([
