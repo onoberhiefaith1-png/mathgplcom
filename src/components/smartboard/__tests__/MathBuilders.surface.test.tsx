@@ -284,3 +284,77 @@ it("lets a student set a pie slice from the interactive key, not a typed cell", 
     host.remove();
   }
 });
+
+it("keeps the teacher's histogram frequencies visible and draws only the student's density", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onCellChange = vi.fn();
+  try {
+    await act(async () => root.render(<StructureStage structureId="builderstats" editable
+      structureAttrs={{ mathBuilder: "histogram", labels: ["0–5", "5–15"], boundaries: [0, 5, 15],
+        frequencies: [10, 30], values: ["2", "3"], axisMax: 4 }}
+      cells={[[""], ["3"]]} onCellChange={onCellChange}
+    />));
+    expect(host.textContent).toContain("frequency 10");
+    expect(host.querySelectorAll("[data-histogram-bin]")).toHaveLength(1);
+    const graph = host.querySelector("svg")!;
+    vi.spyOn(graph, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 440, height: 220 } as DOMRect);
+    await act(async () => graph.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100, detail: 1 })));
+    expect(onCellChange).toHaveBeenCalledExactlyOnceWith("0:0", "2");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("shows best-fit observations without drawing the answer line and supports choosing a set region", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onCellChange = vi.fn();
+  try {
+    await act(async () => root.render(<StructureStage structureId="builderplot" editable
+      structureAttrs={{ mathBuilder: "bestFitLine", observations: [[1, 2], [2, 4], [3, 6]], values: ["(1, 2)", "(3, 6)"] }}
+      cells={[[""], [""]]}
+    />));
+    expect(host.querySelectorAll("[data-observed-point]")).toHaveLength(3);
+    expect(host.querySelectorAll("[data-plot-segment]")).toHaveLength(0);
+    await act(async () => root.render(<StructureStage structureId="builderclassification" editable
+      structureAttrs={{ mathBuilder: "setRelationship", relation: "subset", groups: ["A", "B only", "Outside"],
+        labels: ["2", "4"], values: ["A", "B only"] }}
+      cells={[[""], [""]]} onCellChange={onCellChange}
+    />));
+    expect(host.textContent).not.toContain("A2");
+    const item = host.querySelector<HTMLButtonElement>('button[data-sb-cell="0:0"]')!;
+    await act(async () => item.click());
+    const region = [...host.querySelectorAll("button")].find(button => button.textContent?.trim() === "A□")!;
+    await act(async () => region.click());
+    expect(onCellChange).toHaveBeenCalledExactlyOnceWith("0:0", "A");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("plots an entered point without revealing the missing point or connecting across its gap", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onCellChange = vi.fn();
+  try {
+    await act(async () => root.render(<StructureStage structureId="builderplot" editable
+      structureAttrs={{ mathBuilder: "lineGraph", values: ["(1, 2)", "(5, 5)", "(9, 7)"], xRange: [0, 10], yRange: [0, 10] }}
+      cells={[["(1, 2)"], [""], ["(9, 7)"]]} lockedKeys={["0:0", "2:0"]} onCellChange={onCellChange}
+    />));
+    expect(host.querySelectorAll("[data-plot-point]")).toHaveLength(2);
+    expect(host.querySelectorAll("[data-plot-segment]")).toHaveLength(0);
+    const graph = host.querySelector("svg")!;
+    vi.spyOn(graph, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 440, height: 260 } as DOMRect);
+    await act(async () => graph.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 239, clientY: 119, detail: 1 })));
+    expect(onCellChange).toHaveBeenCalledExactlyOnceWith("1:0", "(5, 5)");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

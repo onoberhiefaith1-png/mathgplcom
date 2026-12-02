@@ -39,6 +39,23 @@ export const MATH_BUILDERS = [
   builder("mappingDiagram", "Mapping diagram", "builderMapping", {}, "Relationships"),
   builder("barChart", "Bar chart", "builderBar", {}, "Charts"),
   builder("pieChart", "Pie chart", "builderPie", {}, "Charts"),
+  builder("multipleBarChart", "Multiple bar chart", "builderSeriesBars", {}, "Charts"),
+  builder("stackedBarChart", "Stacked bar chart", "builderSeriesBars", {}, "Charts"),
+  builder("lineGraph", "Line graph", "builderPlot", {}, "Charts"),
+  builder("scatterPlot", "Scatter diagram", "builderPlot", {}, "Charts"),
+  builder("coordinateGraph", "Coordinate graph", "builderPlot", {}, "Charts"),
+  builder("frequencyPolygon", "Frequency polygon", "builderPlot", {}, "Charts"),
+  builder("ogive", "Cumulative frequency curve", "builderPlot", {}, "Charts"),
+  builder("histogram", "Histogram", "builderStats", {}, "Charts"),
+  builder("pictogram", "Pictogram", "builderStats", {}, "Charts"),
+  builder("dotPlot", "Dot plot", "builderStats", {}, "Charts"),
+  builder("boxPlot", "Box plot", "builderStats", {}, "Charts"),
+  builder("stemLeaf", "Stem-and-leaf plot", "builderStats", {}, "Charts"),
+  builder("numberLine", "Number line", "builderStats", {}, "Charts"),
+  builder("bestFitLine", "Line of best fit", "builderPlot", {}, "Charts"),
+  builder("mathBranching", "Mathematical branching", "builderFactorTree", {}, "Relationships"),
+  builder("setRelationship", "Set relationship", "builderClassification", {}, "Relationships"),
+  builder("classification", "Classification", "builderClassification", {}, "Relationships"),
 ];
 
 export const mathBuilderById = (id: string | undefined) =>
