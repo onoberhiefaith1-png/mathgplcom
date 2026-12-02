@@ -20,6 +20,8 @@ export default defineConfig({
     "src/lib/smartboard/__tests__/floatingFidelity.test.ts",
     "src/lib/slate/__tests__/gameLineMeta.test.ts",
     "src/lib/lessonnotes/__tests__/mixedMcq.test.ts",
+    "src/lib/lessonnotes/__tests__/mathBuilders.test.ts",
+    "src/components/smartboard/__tests__/MathBuilderBoard.test.tsx",
     "src/components/academia/mcq/InlineMcqPractice.test.tsx",
     "src/components/academia/mcq/McqText.test.tsx",
     "src/lib/offline/__tests__/inlineMcqBoard.test.ts",

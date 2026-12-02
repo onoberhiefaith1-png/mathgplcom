@@ -132,6 +132,9 @@ const longDivisionGrid = (objId: string, label: string, a: Record<string, any>):
     staticCells.push(key(r, 0));
     staticGlyphs[key(r, 0)] = i % 2 === 0 && a.autoMinus !== false ? "−" : "";
   });
+  cells.forEach((row, r) => row.forEach((value, c) => {
+    if (!value.trim() && c > 0) staticCells.push(key(r, c));
+  }));
 
   return {
     objId,

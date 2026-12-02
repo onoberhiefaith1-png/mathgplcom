@@ -34,6 +34,7 @@ import {
   type TableGroup,
 } from "@/lib/smartboard/tableActivity";
 import { cellKey, isMathBuilderActivity, parseCellKey } from "@/lib/floating/tableGrid";
+import { isLongDivisionActivity } from "@/lib/lessonnotes/assets/divisionWorking";
 import { MathBuilderBoard } from "@/components/smartboard/MathBuilderBoard";
 import { cellNumber, formatNumber, tryEvaluate } from "@/components/lessonnotes/extensions/visuals/smarttable/evaluator";
 import { StructureStage, canRenderStructure } from "@/components/structures/StructureStage";
@@ -347,7 +348,7 @@ const TableActivityStage = ({
   const focusCell = (key: string) => {
     onSensorCell(key);
     const line = lineIdxForCell(group, key);
-    if (line !== null && line !== activeLineIdx) onActivateLine(line);
+    if (line !== null && (line !== activeLineIdx || isLongDivisionActivity(group.grid.structureId, group.grid.structureAttrs))) onActivateLine(line);
   };
 
 

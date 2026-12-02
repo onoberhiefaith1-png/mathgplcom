@@ -16,6 +16,7 @@ import { canonicalLeaves, intervalEndpoint, matchesBestFit } from "@/lib/lessonn
 import { categoryKey } from "@/lib/lessonnotes/assets/classificationWorking";
 import { cellNumber } from "@/components/lessonnotes/extensions/visuals/smarttable/evaluator";
 import { isVennStructure } from "@/lib/lessonnotes/assets/vennWorking";
+import { isLongDivisionActivity } from "@/lib/lessonnotes/assets/divisionWorking";
 
 export type TableGrid = NonNullable<FloatingTableRef["grid"]>;
 
@@ -37,10 +38,7 @@ export interface TableGroup {
    *  Children are numbered inside the branch (`T1.1`, `M1.1`, …). */
   tableIndex: number;
   branchPrefix: "T" | "M";
-  /** Venn only: the cells each member line owns, exactly as the teacher
-   *  grouped them on the Floating Numbers page (lineIdx -> cellKeys). A Venn
-   *  value can be moved between lines, so its line is not derived from the
-   *  grid's row/column. */
+  /** Saved cell membership for Venn and long division (lineIdx -> cellKeys). */
   memberCellKeys?: Record<number, string[]>;
 }
 
@@ -104,7 +102,7 @@ export const buildTableGroups = (lines: ReservoirLine[]): TableGroup[] => {
       tableIndex: branchNo,
       branchPrefix,
     };
-    if (isVennStructure((t.grid as any).structureId)) {
+    if (isVennStructure(t.grid.structureId) || isLongDivisionActivity(t.grid.structureId, t.grid.structureAttrs)) {
       group.memberCellKeys = isSub ? {} : { [idx]: [...(t.cellKeys ?? [])] };
     }
     byObj.set(t.objId, group);
@@ -143,16 +141,15 @@ export const trackOf = (group: TableGroup, lineIdx: number): number | null => {
 const generatedLinesFor = (group: TableGroup) =>
   generateTableLines(group.grid, group.orientation === "column" ? "column" : "row");
 
-/** A Venn group whose lines carry the teacher's own cell grouping. Lines
- *  saved before cell keys existed fall back to the grid's row. */
-const hasSavedVennMembership = (group: TableGroup): boolean =>
+/** Lines saved before cell keys existed fall back to the grid orientation. */
+const hasSavedMembership = (group: TableGroup): boolean =>
   !!group.memberCellKeys && Object.values(group.memberCellKeys).some((keys) => keys.length > 0);
 
 /** Every cell the given member line owns, in reading order. */
 export const cellKeysForLine = (group: TableGroup, lineIdx: number): string[] => {
   const track = trackOf(group, lineIdx);
   if (track === null) return [];
-  if (hasSavedVennMembership(group)) return group.memberCellKeys![lineIdx] ?? [];
+  if (hasSavedMembership(group)) return group.memberCellKeys![lineIdx] ?? [];
   const generated = generatedLinesFor(group)[track];
   if (generated?.cellKeys?.length) return generated.cellKeys;
   const { rows, cols } = group.grid;
@@ -165,7 +162,7 @@ export const cellKeysForLine = (group: TableGroup, lineIdx: number): string[] =>
 export const lineIdxForCell = (group: TableGroup, key: string): number | null => {
   const pos = parseCellKey(key);
   if (!pos) return null;
-  if (hasSavedVennMembership(group)) {
+  if (hasSavedMembership(group)) {
     const owner = group.memberLineIdxs.find((idx) => (group.memberCellKeys?.[idx] ?? []).includes(key));
     return owner ?? null;
   }
@@ -212,6 +209,13 @@ export const chipsForTableLine = (
   fallback: string[] = [],
 ): string[] => {
   if (!group || !isMathBuilderActivity(group.grid)) return fallback;
+  if (isLongDivisionActivity(group.grid.structureId, group.grid.structureAttrs)) {
+    const tokens = editableCellsForLine(group, lineIdx).map((key) => expectedCellValue(group, key).trim()).filter(Boolean);
+    // The teacher's shuffle is safe when it contains exactly this set of values.
+    const sorted = [...tokens].sort();
+    return fallback.length === tokens.length && [...fallback].sort().every((v, i) => v === sorted[i])
+      ? fallback : tokens;
+  }
   const tokens = expectedTokensForLine(group, lineIdx);
   return tokens.length ? tokens : fallback;
 };

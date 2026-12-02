@@ -1,12 +1,14 @@
+import { DivisionWorkingBuilder } from "@/components/lessonnotes/extensions/visuals/mathBuilders/DivisionWorkingBuilder";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MathBuilderBoard } from "@/components/smartboard/MathBuilderBoard";
 import TableActivityStage from "@/components/smartboard/TableActivityStage";
-import { generateTableLines, gridFromObject, isMathBuilderActivity, type TableGrid } from "@/lib/floating/tableGrid";
+import { generateTableLines, gridFromObject, holdStructureTokens, isMathBuilderActivity, type TableGrid } from "@/lib/floating/tableGrid";
+import { divisionWorking, longDivisionLayout } from "@/lib/lessonnotes/assets/divisionWorking";
 import { verticalWorking } from "@/lib/lessonnotes/assets/verticalWorking";
-import type { TableGroup } from "@/lib/smartboard/tableActivity";
+import { chipsForTableLine, lineIdxForCell, type TableGroup } from "@/lib/smartboard/tableActivity";
 import type { SolutionObject } from "@/lib/floating/solutionItems";
 
 let host: HTMLDivElement;
@@ -67,6 +69,37 @@ const pointer = (target: EventTarget) => {
 };
 
 describe("NB-23 Math Builder board — Smart Table click and place", () => {
+  it("preserves the polynomial structure on a blank board and opens its saved shuffled set", async () => {
+    const solution = divisionWorking("polynomialLongDivision", { dividend: "2s^{3}-3s^{2}+4s-7", divisor: "s-2" })!;
+    const grid = gridFromObject(objectFrom("polynomialLongDivision", { ...solution }, "builderDivision", "builderDivision"))!;
+    const group = groupFrom(grid);
+    group.memberCellKeys = { 0: ["0:2", "0:3", "0:4"], 1: ["1:0", "1:1"] };
+    const shuffled = ["+6", "2s^{2}", "+s"];
+    const onFocus = vi.fn();
+    expect(holdStructureTokens(grid, null)).toBe(true);
+    expect(holdStructureTokens(grid, "0:2")).toBe(false);
+    expect(lineIdxForCell(group, "1:1")).toBe(1);
+    expect(chipsForTableLine(group, 0, shuffled)).toBe(shuffled);
+    expect(chipsForTableLine(group, 1, ["wrong"])).toEqual(["s", "-2"]);
+    await act(async () => root.render(<MathBuilderBoard group={group} entries={{}} sensorCell={null} onFocus={onFocus} />));
+    expect(host.querySelectorAll('[data-division-layout] tr')).toHaveLength(8);
+    expect(host.querySelector('[data-sb-cell="0:2"]')?.textContent?.trim()).toBe("");
+    expect(host.querySelector('[data-sb-cell="1:0"]')?.textContent?.trim()).toBe("");
+    await act(async () => { pointer(host.querySelector('[data-sb-cell="0:2"]')!); });
+    expect(onFocus).toHaveBeenCalledWith("0:2");
+    await act(async () => root.render(<MathBuilderBoard group={group} entries={{ "0:2": shuffled[1] }} sensorCell="0:2" onFocus={onFocus} />));
+    expect(host.querySelectorAll('[data-sb-filled="1"]')).toHaveLength(1);
+    expect(host.querySelector('[data-sb-cell="0:2"] sup')?.textContent).toBe("2");
+  });
+
+  it("keeps regular long-division rules and exposes only authored digit locations", async () => {
+    const grid = gridFromObject(objectFrom("longDivision", longDivisionLayout("936", "24")!, "longDivision", "longDivision"))!;
+    await act(async () => root.render(<MathBuilderBoard group={groupFrom(grid)} entries={{}} sensorCell={null} onFocus={vi.fn()} />));
+    expect(host.querySelectorAll('[data-division-layout="longDivision"] tr')).toHaveLength(6);
+    expect(host.querySelector('[data-sb-cell="0:1"]')).toBeNull();
+    expect(host.querySelector('[data-sb-cell="1:0"]')?.textContent?.trim()).toBe("");
+    expect(host.querySelector<HTMLElement>('[data-sb-cell="1:1"]')?.style.borderTop).toContain("solid");
+  });
   it("uses the Math Builder grid (not a second pipeline) for number-base addition", () => {
     const grid = nbaGrid();
     expect(isMathBuilderActivity(grid)).toBe(true);
@@ -207,3 +240,27 @@ describe("NB-23b invisible NBA board, carry row and chips", () => {
   });
 });
 
+it("builds polynomial long division from the structural math input and its power shortcut", async () => {
+  // React loads before this JSDOM window and uses its input event fallback.
+  Object.assign(window.HTMLInputElement.prototype, { attachEvent() {}, detachEvent() {} });
+  const onChange = vi.fn();
+  const button = (label: string) => [...host.querySelectorAll("button")].find(
+    (control) => (control.getAttribute("aria-label") ?? control.textContent?.trim()) === label,
+  )!;
+  await act(async () => root.render(<DivisionWorkingBuilder attrs={{ mathBuilder: "polynomialLongDivision" }} onChange={onChange} selected />));
+  const type = async (label: string, keys: string[]) => {
+    await act(async () => button("Edit " + label.toLowerCase()).click());
+    const input = host.querySelector(`input[aria-label="${label}"]`)!;
+    for (const key of keys) {
+      await act(async () => input.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+    }
+    await act(async () => input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  };
+  await type("Divisor", ["s", "#", "#", "1", "ArrowRight", "-", "2"]);
+  await type("Dividend", ["s", "#", "#", "1", "ArrowRight", "#", "2", "ArrowRight", "-", "4"]);
+  await act(async () => button("Build working").click());
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
+    divisorExpression: "s_{1}-2", dividendExpression: "s_{1}^{2}-4",
+    rows: expect.arrayContaining([expect.objectContaining({ role: "Remainder", values: ["", "", "", "", "0"] })]),
+  }));
+});

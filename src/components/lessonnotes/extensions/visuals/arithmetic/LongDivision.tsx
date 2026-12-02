@@ -6,7 +6,7 @@
 // The divisor and the ")" bracket sit in fixed side gutters outside the grid
 // so they never disturb column alignment.
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Minus } from "lucide-react";
 import { useRegisterAssetEditor } from "@/hooks/useAssetSelection";
 import { useHoverIdleVisibility } from "@/hooks/useHoverIdleVisibility";
@@ -14,6 +14,7 @@ import {
   PanelGroup, PanelRow, PanelNumber, PanelToggle,
 } from "@/components/lessonnotes/panel/panelPrimitives";
 import { AssetBottomToolbar } from "@/components/lessonnotes/panel/AssetBottomToolbar";
+import { longDivisionLayout } from "@/lib/lessonnotes/assets/divisionWorking";
 
 interface Attrs {
   divisor: string;
@@ -209,6 +210,17 @@ export function LongDivision({ attrs, onChange, selected, board }: Props) {
   const m = useMemo(() => normalize(attrs), [attrs]);
   const nCols = m.dividendDigits.length;
   const rootRef = useRef<HTMLDivElement>(null);
+  const [divisorDraft, setDivisorDraft] = useState<string | null>(null);
+  const [dividendDraft, setDividendDraft] = useState<string | null>(null);
+  const [workingError, setWorkingError] = useState(false);
+  const buildWorking = () => {
+    const layout = longDivisionLayout((dividendDraft ?? m.dividendDigits.join("")).trim(), (divisorDraft ?? m.divisor).trim());
+    setWorkingError(!layout);
+    if (!layout) return;
+    setDivisorDraft(null);
+    setDividendDraft(null);
+    onChange({ ...layout, givenCells: [] });
+  };
 
   const patch = useCallback((p: Partial<Attrs>) => onChange({ ...p }), [onChange]);
 
@@ -539,6 +551,20 @@ export function LongDivision({ attrs, onChange, selected, board }: Props) {
           { label: "Working step", icon: <Minus className="h-3 w-3" />, onClick: delStep, disabled: m.workingRows.length === 0, tone: "danger" },
         ]}
       />
+      {selected && !board && attrs.mathBuilder === "longDivision" && (
+        <div className="mt-3 flex flex-wrap items-end gap-2 font-sans text-xs">
+          <label className="grid gap-1">Divisor
+            <input className="w-24 rounded border bg-background px-2 py-1" inputMode="numeric"
+              value={divisorDraft ?? m.divisor} onChange={(e) => setDivisorDraft(e.target.value)} />
+          </label>
+          <label className="grid gap-1">Dividend
+            <input className="w-28 rounded border bg-background px-2 py-1" inputMode="numeric"
+              value={dividendDraft ?? m.dividendDigits.join("")} onChange={(e) => setDividendDraft(e.target.value)} />
+          </label>
+          <button type="button" className="rounded border px-2 py-1" onClick={buildWorking}>Build working</button>
+          {workingError && <span role="alert" className="basis-full">Enter a whole-number dividend and a positive whole-number divisor.</span>}
+        </div>
+      )}
     </div>
   );
 }
