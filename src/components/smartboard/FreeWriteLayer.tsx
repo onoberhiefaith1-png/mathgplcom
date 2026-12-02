@@ -3,7 +3,7 @@
 // somewhere to live). Non-active lines render with a fake cursor whose path
 // never matches a real one, so no carets show.
 
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { entryPosition, type Grid } from "@/lib/smartboard/grid";
 import type { Cursor, Row } from "@/lib/smartboard/mathTree";
 import { MathTreeRender } from "./MathTreeRender";
@@ -57,7 +57,7 @@ export const FreeWriteLayer = ({
   );
 };
 
-const LineRender = ({
+const LineRender = memo(function LineRender({
   line, row, xOffset, yShift, grid, cursor, caretColor, placeholderColor, onCursorChange, onMeasure,
 }: {
   line: number;
@@ -70,23 +70,27 @@ const LineRender = ({
   placeholderColor: string;
   onCursorChange: (c: Cursor) => void;
   onMeasure?: (line: number, w: number, h: number) => void;
-}) => {
+}) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const onMeasureRef = useRef(onMeasure);
+  onMeasureRef.current = onMeasure;
+  const onCursorChangeRef = useRef(onCursorChange);
+  onCursorChangeRef.current = onCursorChange;
   const base = entryPosition({ line, x: xOffset }, grid);
   const top = base.top + yShift;
   const left = base.left;
 
   useEffect(() => {
-    if (!ref.current || !onMeasure) return;
+    if (!ref.current || !onMeasureRef.current) return;
     const measure = () => {
       const r = ref.current?.getBoundingClientRect();
-      onMeasure(line, r?.width ?? 0, r?.height ?? 0);
+      onMeasureRef.current?.(line, r?.width ?? 0, r?.height ?? 0);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(ref.current);
     return () => ro.disconnect();
-  }, [line, row, onMeasure]);
+  }, [line, row]);
 
   return (
     <div
@@ -116,12 +120,12 @@ const LineRender = ({
       <MathTreeRender
         root={row}
         cursor={cursor}
-        onCursorChange={onCursorChange}
+        onCursorChange={(c) => onCursorChangeRef.current(c)}
         caretColor={caretColor}
         placeholderColor={placeholderColor}
       />
     </div>
   );
-};
+});
 
 export default FreeWriteLayer;

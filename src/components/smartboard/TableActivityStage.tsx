@@ -16,11 +16,12 @@
 // not feedback. Correctness lives in the hidden validation state the board
 // derives and hands to the Reasoning engine.
 //
-// A toolbar sits underneath the table. It appears on any interaction near the
-// table and fades away after ~5s of inactivity.
+// A single tools icon always sits underneath the table. The controls
+// (Collapse, ΣR, ΣC, Clear, Graph, …) stay hidden until the teacher
+// opens them, and hide again when the icon is clicked a second time.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Table2, ChevronDown, ChevronRight, Sigma, Eraser, EyeOff, Maximize2, Minimize2, LineChart } from "lucide-react";
+import { Table2, ChevronDown, ChevronRight, Sigma, Eraser, EyeOff, Maximize2, Minimize2, LineChart, SlidersHorizontal } from "lucide-react";
 import {
   cellKeysForLine,
   editableCellsForLine,
@@ -35,7 +36,6 @@ import {
 import { cellKey, isMathBuilderActivity, parseCellKey } from "@/lib/floating/tableGrid";
 import { MathBuilderBoard } from "@/components/smartboard/MathBuilderBoard";
 import { cellNumber, formatNumber, tryEvaluate } from "@/components/lessonnotes/extensions/visuals/smarttable/evaluator";
-import { useAutoHide } from "@/hooks/useAutoHide";
 import { StructureStage, canRenderStructure } from "@/components/structures/StructureStage";
 import { SolutionObjectView } from "@/components/lessonnotes/SolutionObjectView";
 import { renderMathInline } from "@/lib/notebook/mathRender";
@@ -155,7 +155,6 @@ const TableActivityStage = ({
   const [subcellRowHeights, setSubcellRowHeights] = useState<Record<number, number>>({});
 
   // Toolbar auto-hide / auto-show — 5s classroom window.
-  const { visible: toolbarVisible, ping } = useAutoHide(5000);
 
   const headers = group.grid.headers ?? [];
   const teacherAxes = normalizeGraphAxes(group.grid.graphAxes ?? group.grid.graphPlot, headers.length);
@@ -167,6 +166,7 @@ const TableActivityStage = ({
     })(),
     headers.length,
   );
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [graphPicker, setGraphPicker] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
   /** Close only hides the overlay. Board entries, scroll, axes and the
@@ -395,17 +395,13 @@ const TableActivityStage = ({
       ref={hostRef}
       data-sb-table-object
       data-sb-table-obj-id={group.objId}
-      onPointerEnter={ping}
-      onPointerMove={ping}
-      onPointerDown={ping}
-      onFocusCapture={ping}
       style={{ color: ink, width: "100%" }}
     >
       {/* The Lesson Note grid is the complete Game object; its table label is
           not repeated above it. Smartboard keeps the collapsible lesson line. */}
       {!lessonNoteFidelity && (
         <button
-          onClick={() => { onOpenChange(!open); ping(); }}
+          onClick={() => { onOpenChange(!open); }}
           className="inline-flex items-center gap-2 text-left"
           style={{ color: ink }}
         >
@@ -674,18 +670,29 @@ const TableActivityStage = ({
         </div>
       )}
 
-      {/* Object toolbar — underneath the table. It stays put while the table is
-          open and a cell is selected, so Σ is always reachable in a lesson. */}
+      {/* One tools icon always sits under the table; the controls stay hidden until opened. */}
+      <div className={`mt-2 flex flex-col items-start gap-1 ${lessonNoteFidelity ? "" : ""}`} data-table-tools>
+        <button
+          type="button"
+          data-table-tools-toggle
+          aria-label="Table tools"
+          aria-expanded={toolsOpen}
+          title={toolsOpen ? "Hide table tools" : "Show table tools"}
+          onClick={() => setToolsOpen((v) => !v)}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-foreground/10"
+          style={{ color: ink }}
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+        </button>
+        {toolsOpen && (
+          <>
       <div
-        className={`mt-2 flex flex-nowrap items-center gap-1 overflow-x-auto transition-opacity duration-300 ${lessonNoteFidelity ? "justify-start" : ""}`}
-        style={{
-          opacity: toolbarVisible || (open && !!sensorCell) ? 1 : 0,
-          pointerEvents: toolbarVisible || (open && !!sensorCell) ? "auto" : "none",
-        }}
+        className={`flex flex-nowrap items-center gap-1 overflow-x-auto ${lessonNoteFidelity ? "justify-start" : ""}`}
+        data-table-tools-panel
       >
         {!lessonNoteFidelity && (
           <button
-            onClick={() => { onOpenChange(!open); ping(); }}
+            onClick={() => { onOpenChange(!open); }}
             className={toolbarBtn}
             style={{ color: ink }}
           >
@@ -696,7 +703,7 @@ const TableActivityStage = ({
         {open && editable && (
           <>
             <button
-              onClick={() => { sumTrack("row"); ping(); }}
+              onClick={() => { sumTrack("row"); }}
               className={toolbarBtn}
               style={{ color: "#fff", background: "hsl(217 85% 55%)" }}
               title="Sum Row — add every number in this row into its empty cell"
@@ -705,7 +712,7 @@ const TableActivityStage = ({
               ΣR
             </button>
             <button
-              onClick={() => { sumTrack("col"); ping(); }}
+              onClick={() => { sumTrack("col"); }}
               className={toolbarBtn}
               style={{ color: "#fff", background: "hsl(217 85% 55%)" }}
               title="Sum Column — add every number in this column into its empty cell"
@@ -718,7 +725,7 @@ const TableActivityStage = ({
 
         {open && hasSubs && (
           <button
-            onClick={() => { setAdvOn((v) => !v); if (activeSub) onSensorCell(activeSub); ping(); }}
+            onClick={() => { setAdvOn((v) => !v); if (activeSub) onSensorCell(activeSub); }}
             className={toolbarBtn}
             aria-pressed={advOn}
             aria-label="Advance"
@@ -731,7 +738,7 @@ const TableActivityStage = ({
         {afterAdvanceControls}
         {open && editable && advOn && activeSub && (
           <button
-            onClick={() => { calculateActive(); ping(); }}
+            onClick={() => { calculateActive(); }}
             className={toolbarBtn}
             style={{ color: ink }}
             title="Work out the active Subcell and put the result in its answer"
@@ -741,7 +748,7 @@ const TableActivityStage = ({
         )}
         {editable && onClear && (
           <button
-            onClick={() => { onClear(); ping(); }}
+            onClick={() => { onClear(); }}
             className={toolbarBtn}
             style={{ color: ink }}
             title="Remove every value students entered — retained cells stay"
@@ -765,7 +772,7 @@ const TableActivityStage = ({
           <button
             type="button"
             data-smart-table-graph
-            onClick={() => { setGraphPicker((v) => !v); ping(); }}
+            onClick={() => { setGraphPicker((v) => !v); }}
             className={toolbarBtn}
             style={graphPicker
               ? { color: "#fff", background: "hsl(217 85% 55%)" }
@@ -782,12 +789,15 @@ const TableActivityStage = ({
               yCol={graphY}
               ink={ink}
               showOpen
-              onChange={(next) => { setGraphX(next.xCol); setGraphY(next.yCol); ping(); }}
-              onOpen={() => { setGraphOpen(true); ping(); }}
+              onChange={(next) => { setGraphX(next.xCol); setGraphY(next.yCol); }}
+              onOpen={() => { setGraphOpen(true); }}
             />
           )}
         </div>
       )}
+          </>
+        )}
+      </div>
       {graphOpen && graphX != null && graphY != null && (
         <TableGraphScreen
           headers={headers}

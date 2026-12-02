@@ -69,6 +69,11 @@ describe("normal Game table surface", () => {
   });
   it("Advance hides and restores working without replacing the answer cells", async () => {
     await render(true);
+    const tools = host.querySelector<HTMLButtonElement>("[data-table-tools-toggle]")!;
+    expect(tools).toBeTruthy();
+    if (tools.getAttribute("aria-expanded") !== "true") {
+      await act(async () => tools.click());
+    }
     const advance = [...host.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === "Advance")!;
     expect(advance.textContent?.trim()).toBe("A");
     expect(advance.getAttribute("aria-pressed")).toBe("true");
@@ -87,6 +92,8 @@ describe("normal Game table surface", () => {
   });
   it("Calculate writes the active Subcell result below while preserving its expression", async () => {
     await render(true, "sub:0:1", { "0:0": "12", "sub:0:1": "12-15" });
+    const tools = host.querySelector<HTMLButtonElement>("[data-table-tools-toggle]")!;
+    await act(async () => tools.click());
     const calculate = [...host.querySelectorAll("button")].find(b => b.title.startsWith("Work out the active Subcell"))!;
     expect(calculate).toBeDefined();
     await act(async () => calculate.click());
@@ -179,6 +186,11 @@ describe("statistical table presentation", () => {
   });
   it("compacts Sum Row, Sum Column and Advance onto one toolbar row", async () => {
     await render(true);
+    const tools = host.querySelector<HTMLButtonElement>("[data-table-tools-toggle]")!;
+    expect(tools).toBeTruthy();
+    if (tools.getAttribute("aria-expanded") !== "true") {
+      await act(async () => tools.click());
+    }
     const sumRow = [...host.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === "Sum Row")!;
     const sumCol = [...host.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === "Sum Column")!;
     const advance = [...host.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === "Advance")!;
@@ -188,6 +200,23 @@ describe("statistical table presentation", () => {
     const toolbar = sumRow.parentElement!;
     expect(toolbar.className).toContain("flex-nowrap");
     expect(toolbar.contains(sumCol) && toolbar.contains(advance)).toBe(true);
+  });
+  it("hides table tools behind one icon under the table, and toggles them", async () => {
+    await render(true);
+    const toggle = host.querySelector<HTMLButtonElement>("[data-table-tools-toggle]")!;
+    expect(toggle).toBeTruthy();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector("[data-table-tools-panel]")).toBeNull();
+    expect(host.querySelector("[data-smart-table-graph]")).toBeNull();
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelector("[data-table-tools-panel]")).not.toBeNull();
+    expect([...host.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === "Sum Row")?.textContent?.trim()).toBe("ΣR");
+    expect(host.querySelector("[data-smart-table-graph]")?.textContent).toMatch(/Graph/);
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector("[data-table-tools-panel]")).toBeNull();
+    expect(host.querySelector("[data-table-tools-toggle]")).not.toBeNull();
   });
 });
 

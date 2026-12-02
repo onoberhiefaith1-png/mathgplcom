@@ -1896,7 +1896,7 @@ const PresentationView = ({
     }
   }, [sensor.line]);
 
-  const handleLineMeasure = (line: number, width: number, height: number) => {
+  const handleLineMeasure = useCallback((line: number, width: number, height: number) => {
     lineWidthsRef.current[line] = width;
     const prev = lineHeightsRef.current[line] ?? 0;
     // Only re-render when height crosses a row boundary — avoids thrash.
@@ -1906,7 +1906,7 @@ const PresentationView = ({
     } else {
       lineHeightsRef.current[line] = height;
     }
-  };
+  }, []);
 
   /** Logical row reservation for a tall mathematical structure. Measured
    *  height is handled separately by shiftFor: it already moves the next

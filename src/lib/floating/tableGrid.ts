@@ -569,16 +569,18 @@ export const generateTableLines = (
   }
   if (orientation === "row") {
     for (let r = 0; r < grid.rows; r++) {
-      const keys = capturableKeys(grid, editable(Array.from({ length: grid.cols }, (_, c) => cellKey(r, c))));
-      const values = keys.map((k) => cellValue(grid, k)).filter((v) => v.trim().length > 0);
+      const keys = capturableKeys(grid, editable(Array.from({ length: grid.cols }, (_, c) => cellKey(r, c))))
+        .filter((k) => cellValue(grid, k).trim().length > 0);
+      const values = keys.map((k) => cellValue(grid, k));
       if (!values.length) continue;
       const role = String((grid.structureAttrs as { rows?: { role?: string }[] } | undefined)?.rows?.[r]?.role ?? "");
       out.push({ cellKeys: keys, values, label: role || (isMathBuilderActivity(grid) ? "" : `Row ${r + 1}`) });
     }
   } else {
     for (let c = 0; c < grid.cols; c++) {
-      const keys = capturableKeys(grid, editable(Array.from({ length: grid.rows }, (_, r) => cellKey(r, c))));
-      const values = keys.map((k) => cellValue(grid, k)).filter((v) => v.trim().length > 0);
+      const keys = capturableKeys(grid, editable(Array.from({ length: grid.rows }, (_, r) => cellKey(r, c))))
+        .filter((k) => cellValue(grid, k).trim().length > 0);
+      const values = keys.map((k) => cellValue(grid, k));
       if (!values.length) continue;
       const heading = grid.headers[c]?.trim() ?? "";
       out.push({

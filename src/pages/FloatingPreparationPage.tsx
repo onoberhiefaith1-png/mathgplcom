@@ -39,6 +39,7 @@ import {
   adoptLineIdentities,
   mintLineUid,
 } from "@/lib/lessonnotes/lineIdentity";
+import { keepPreparedFloatingLines } from "@/lib/lessonnotes/keepPreparedFloatingLines";
 import { renderMathInline } from "@/lib/notebook/mathRender";
 import { normaliseExponentSyntax, readableMathFallback } from "@/lib/notebook/exponentForm";
 import { assertDisplaySafe } from "@/lib/notebook/mathDisplayGate";
@@ -419,11 +420,9 @@ const FloatingPreparationPage = () => {
       persistedLines as any[],
       subsectionId,
     );
-    const liveUids = new Set(
-      ordered.filter((h) => !h.notebookOnly).map((h) => String(h.uid ?? "")),
-    );
-    const activeLines = (adopted.lines as unknown as FloatingLine[]).filter((line) =>
-      liveUids.has(String((line as any).sourceUid ?? "")),
+    const activeLines = keepPreparedFloatingLines(
+      ordered,
+      adopted.lines as unknown as FloatingLine[],
     );
     const { error } = await supabase
       .from("notebook_subsections")
