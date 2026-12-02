@@ -127,10 +127,12 @@ export function makeLocalLineSetter(deps: {
   setLine: (n: number) => void;
   setEngaged: (b: boolean) => void;
   onMove: (from: number, to: number) => void;
+  canMove?: (from: number, to: number) => boolean;
 }): React.Dispatch<React.SetStateAction<number>> {
   return (v) => {
     const from = deps.now.current;
     const to = typeof v === "function" ? (v as (p: number) => number)(from) : v;
+    if (deps.canMove && !deps.canMove(from, to)) return;
     deps.now.current = to;
     deps.setEngaged(true);
     deps.setLine(to);

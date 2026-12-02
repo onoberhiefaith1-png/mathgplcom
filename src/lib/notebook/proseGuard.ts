@@ -30,3 +30,21 @@ export const looksLikeMathOnly = (line: string): boolean => {
   if (/^[\d\s.,()πθ]+$/.test(s)) return true;
   return false;
 };
+
+/** A worked calculation may use quantity names such as "cost price" as operands. */
+export function looksLikeWorkedSolutionRow(line: string): boolean {
+  if (looksLikeMathOnly(line)) return true;
+  const text = line.trim().replace(/^(?:∴\s*|(?:therefore|hence|thus|so)\b[,:]?\s*)/i, "");
+  if (/^(?:=|≈|≃|≤|≥)\s*\S/.test(text)) return true;
+
+  // An instruction can quote an equality and still be a useful teaching note.
+  if (/^(?:add|subtract|multiply|divide|compare|substitute|let|find|show|use|take|put|set|recall|remember|check|verify|write|rewrite|note|since|when|if|for|where|given|we|you)\b/i.test(text)) return false;
+  const relation = /^([\p{L}][\p{L}\p{M}\d '’()-]{0,48})\s*(?:=|≈|≃|≤|≥)\s*(.+)$/u.exec(text);
+  if (relation) {
+    const lhs = relation[1].trim();
+    const rhs = relation[2];
+    return lhs.split(/\s+/).length <= 5 && /^(?:\p{Sc}\s*|[-+−]\s*)*[\d.(]|^\\(?:d?frac|sqrt)\b|[×÷%]/u.test(rhs);
+  }
+
+  return text !== line.trim() && /\b(?:is|was)\s+\p{Sc}\s*\d/u.test(text);
+}

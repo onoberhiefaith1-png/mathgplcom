@@ -1,4 +1,4 @@
-import { looksLikeMathOnly } from "@/lib/notebook/proseGuard";
+import { looksLikeWorkedSolutionRow } from "@/lib/notebook/proseGuard";
 // NOTE SOURCE — the single law for teaching notes.
 //
 // A line has a note if and only if its OWN saved highlight authored one
@@ -19,10 +19,6 @@ export interface NoteCarrier {
   noteObjects?: unknown[];
 }
 
-/** NOTE-PURITY LAW — single implementation in `@/lib/notebook/proseGuard`. */
-const looksLikeMath = (l: string): boolean => looksLikeMathOnly(l);
-
-
 /** The ONLY way to read a line's teaching note.
  *  No saved note ⇒ empty string ⇒ no icon, nothing to write. Ever. */
 export const noteForLine = (line: NoteCarrier | undefined | null): string => {
@@ -32,7 +28,7 @@ export const noteForLine = (line: NoteCarrier | undefined | null): string => {
   if (rows.length === 0) return "";
   // Per-ROW purity: a bare equation tail is dropped, but the prose rows
   // around it survive. One stray row can never delete a real teaching note.
-  const prose = rows.filter((r) => !looksLikeMath(r));
+  const prose = rows.filter((r) => !looksLikeWorkedSolutionRow(r));
   if (prose.length === 0) return "";
   return prose.join("\n");
 
