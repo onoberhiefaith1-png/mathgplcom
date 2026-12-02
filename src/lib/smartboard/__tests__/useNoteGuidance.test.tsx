@@ -121,17 +121,15 @@ describe("gameLineForward (Game runtime adapter)", () => {
 // same way PresentationView wires it.
 import { useMemo, useRef, useState } from "react";
 let board: { set: React.Dispatch<React.SetStateAction<number>>; raw: (n: number) => void; line: number; engaged: boolean; g: ReturnType<typeof useNoteGuidance> };
-function Board({ q, canMove }: { q: string; canMove?: (from: number, to: number) => boolean }) {
+function Board({ q }: { q: string }) {
   const [line, setLine] = useState(0);
   const [engaged, setEngaged] = useState(false);
   const now = useRef(0);
   now.current = line;
   const g = useNoteGuidance({ questionKey: q, noteFor: (k) => notes[k] ?? "", lineCount: () => lines, canWrite: true, write: (k, n) => writes.push([k, n]) });
   const leave = useRef(g.leaveLine); leave.current = g.leaveLine;
-  const gate = useRef(canMove); gate.current = canMove;
   const set = useMemo(() => makeLocalLineSetter({
     now, setLine, setEngaged, onMove: (a, b) => leave.current(a, b),
-    canMove: (from, to) => gate.current?.(from, to) ?? true,
   }), []);
   board = { set, raw: setLine, line, engaged, g };
   return null;
@@ -162,15 +160,14 @@ describe("board line setter → note controller", () => {
     expect(board.line).toBe(2);
   });
 
-  it("writes nothing when the student tries to leave an unfinished step", async () => {
-    let solved = false;
-    await dom.render(<Board q="lessonA|q1" canMove={() => solved} />);
-    await act(async () => { board.set(1); board.set(1); });
-    expect(board.line).toBe(0);
-    expect(writes).toEqual([]);
-    solved = true;
+  it("allows moving to line 2 when line 1 is incomplete", async () => {
+    // Line 1 is not solved and has no note; navigation must still be free.
+    notes = { 0: "n0", 1: "", 2: "n2" };
     await act(async () => board.set(1));
     expect(board.line).toBe(1);
+    expect(writes).toEqual([[0, "n0"]]);
+    await act(async () => board.set(2));
+    expect(board.line).toBe(2);
     expect(writes).toEqual([[0, "n0"]]);
   });
 

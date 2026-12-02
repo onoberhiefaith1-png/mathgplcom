@@ -35,7 +35,9 @@ it("opens a fresh Floating Numbers test at the first step despite a cached later
     const next = document.querySelector<HTMLButtonElement>('button[aria-label="Next line"]');
     expect(next).not.toBeNull();
     await act(async () => next?.click());
-    expect(document.querySelector('[title="L1 of 3"]')?.textContent).toBe("L1");
+    // Line 1 is still incomplete; navigation must be free. Later solution
+    // text must not copy onto the board as a note.
+    expect(document.querySelector('[title="L2 of 3"]')?.textContent).toBe("L2");
     expect(document.querySelector("main")?.textContent).not.toContain("30,000");
     expect(localStorage.getItem(stored)).toBe("2");
   } finally {

@@ -2,7 +2,7 @@ import { markPaper } from "@/lib/academia/mcq/core";
 import { InlineMcqPractice } from "@/components/academia/mcq/InlineMcqPractice";
 import { ownerAt, unshiftSolutionY, captionSlackShift, legacyOwnerAt, legacyNoteRange, spliceSolution, solutionContains, tagEditedNodes, type SolutionTag } from "@/lib/smartboard/flexibleSolution";
 import { planDirectWrite } from "@/lib/smartboard/boardWriter/directWrite";
-import { withoutQuestionEcho, releaseErasedNoteRows, keepSensorOnCurrentRow, firstSolutionEntry, canAdvanceGuidedLine } from "@/lib/smartboard/solutionFlow";
+import { withoutQuestionEcho, releaseErasedNoteRows, keepSensorOnCurrentRow, firstSolutionEntry } from "@/lib/smartboard/solutionFlow";
 import { invokeGradeLine } from "@/lib/smartboard/invokeGradeLine";
 import { attemptProgress, freezeElapsedOnce, mergeVerifiedMarks, practiceComplete, verifiedScore, needsAwardPersistence } from "@/lib/smartboard/completionProgress";
 import { rowOverflowShift, type RowOverflow } from "@/lib/smartboard/rowReflow";
@@ -3223,7 +3223,6 @@ const PresentationView = ({
   const noteGuideWriteRef = useRef<(k: number, note: string) => void>(() => undefined);
   const setNotebookAttentionIdxRef = useRef<React.Dispatch<React.SetStateAction<Set<number>>>>(() => undefined);
   const activeLineNowRef = useRef(0);
-  const canMoveGuidedLineRef = useRef<(from: number, to: number) => boolean>(() => true);
   const noteGuidanceKey = `${boardScope}|${reservoirs[activeReservoirIdx]?.beatId ?? activeReservoirIdx}`;
   const noteGuidance = useNoteGuidance({
     // Board scope + the question's own beat id: a reused board never carries
@@ -3252,7 +3251,6 @@ const PresentationView = ({
     setLine: setActiveLineIdxState,
     setEngaged: setLineEngaged,
     onMove: (from, to) => noteLeaveRef.current(from, to),
-    canMove: (from, to) => canMoveGuidedLineRef.current(from, to),
   }), []);
   /** Teaching focus (Aura): moves the line without counting as solving. */
   const focusActiveLine = useCallback((k: number) => {
@@ -4823,15 +4821,6 @@ const PresentationView = ({
   const [lastAwardedLineId, setLastAwardedLineId] = useState<string | null>(null);
   const [lastAwardedExpression, setLastAwardedExpression] = useState<string | null>(null);
   const awardedExpressionBySlotRef = useRef<Record<string, string>>({});
-  canMoveGuidedLineRef.current = (from, to) => {
-    if (!assessmentMode || role !== "student" || gameChrome || !current) return true;
-    return canAdvanceGuidedLine(guidedLines, from, to, (index, lineId) => {
-      const slot = `${current.id}:${lineId}`;
-      const table = groupForLine(tableGroups, index);
-      if (table && isLineComplete(table, tableEntries[table.objId] ?? {}, index)) return true;
-      return slot in solvedSlotsRef.current || !!awardedExpressionBySlotRef.current[slot];
-    });
-  };
   /** Lines the shared Predictive Line Engine already proved complete, so the
    *  service answer that follows reconciles instead of awarding twice. */
   const predictiveAwardedRef = useRef<Record<string, boolean>>({});
@@ -6375,7 +6364,6 @@ const PresentationView = ({
 
 
   const scrollBoardTo = useCallback((lineIdx: number) => {
-    if (!canMoveGuidedLineRef.current(activeLineNowRef.current, lineIdx)) return;
     setActiveLineIdx(lineIdx);
     // Bring the row physically into view. If we already own a board row
     // for this line, scroll to its pixel Y; otherwise fall back to just
@@ -8492,10 +8480,6 @@ const PresentationView = ({
               if (!hasGuidedLines) return;
               if (target < 0 || target >= lineCount) return;
               if (target > maxReachable) return;
-              if (!canMoveGuidedLineRef.current(curLineIdx, target)) {
-                toast({ title: "Finish the current step first" });
-                return;
-              }
               if (target > curLineIdx) activateNoteOnce(curLineIdx);
               // The display drives everything: moving it advances/rewinds
               // the lesson-line index, releases any D-pad override, and
@@ -8542,7 +8526,6 @@ const PresentationView = ({
               if (notebookRevealIdx != null) {
                 // Commit reveal: mark notebook shown and advance to its line.
                 const k = notebookRevealIdx;
-                if (!canMoveGuidedLineRef.current(curLineIdx, k)) return;
                 setShownNotebookIdx((prev) => {
                   const next = new Set(prev);
                   next.add(k);

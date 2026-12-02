@@ -40,18 +40,7 @@ export function keepSensorOnCurrentRow(input: {
     !input.locked.has(input.row) && !input.locked.has(Math.floor(input.row));
 }
 
-/** A forward jump requires every scored step it would leave behind. */
-export function canAdvanceGuidedLine(
-  lines: readonly { lineId?: string; notebookOnly?: boolean }[],
-  from: number,
-  to: number,
-  isSolved: (index: number, lineId: string) => boolean,
-): boolean {
-  if (to <= from) return true;
-  return lines.slice(0, to).every((line, index) =>
-    line.notebookOnly || !line.lineId || isSolved(index, line.lineId),
-  );
-}
+// Line navigation is free — do not reintroduce a "finish the current step first" gate.
 
 /** Skip only redundant leading note entries, retaining the array and every
  * saved line id/index. The first genuine equation remains the active target. */
