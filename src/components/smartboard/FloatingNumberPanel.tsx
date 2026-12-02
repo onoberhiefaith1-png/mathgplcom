@@ -26,6 +26,7 @@ const NavTriangle = ({ dir }: { dir: "left" | "right" }) => (
   </svg>
 );
 import { renderMathInline } from "@/lib/notebook/mathRender";
+import { detachedExponentBody } from "@/lib/notebook/exponentForm";
 import { assertDisplaySafe } from "@/lib/notebook/mathDisplayGate";
 import type { Reservoir, ReservoirLine } from "@/lib/smartboard/presentation";
 import { visiblePlaceholderColor } from "@/lib/smartboard/placeholderColor";
@@ -128,7 +129,7 @@ export const FloatingGameTile = ({
     return true;
   };
 
-  const power = isPowerChip(label);
+  const power = isPowerChip(label) && detachedExponentBody(label) === null;
   const operator = /^[+\u2212\-×÷=<>≤≥]$/.test(label.trim());
   return (
     <button

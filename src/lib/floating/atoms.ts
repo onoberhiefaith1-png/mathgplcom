@@ -62,6 +62,8 @@ export interface Atom {
   kind: AtomKind;
   /** True for exponent/subscript — render small + raised/lowered. */
   attachment?: boolean;
+  /** Raised by an enclosing script in the equation, independent of glyph shape. */
+  raised?: boolean;
 }
 
 export type Node =
@@ -87,6 +89,10 @@ const SUB_MAP: Record<string, string> = {
   "+": "₊", "-": "₋", "−": "₋", "=": "₌",
 };
 const SUP_CHARS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ";
+const SUP_BODY = Object.fromEntries(Object.entries(SUP_MAP).map(([plain, glyph]) => [glyph, plain]));
+export const exponentAtomBody = (value: string): string =>
+  [...value].map((glyph) => SUP_BODY[glyph] ?? glyph).join("");
+
 const SUB_CHARS = "₀₁₂₃₄₅₆₇₈₉₊₋₌";
 
 const toSuperStr = (s: string): string | null => {
@@ -282,7 +288,7 @@ class Parser {
         const isExp = c === "^";
         this.i++;
         const body = this.readScriptSource();
-        const conv = isExp ? toSuperStr(body) : toSubStr(body);
+        const conv = isExp ? (body.length === 1 ? toSuperStr(body) : null) : toSubStr(body);
         if (conv) {
           out.push({ kind: "leaf", atom: this.atom(conv, isExp ? "exponent" : "subscript", true) });
           continue;
@@ -580,23 +586,24 @@ export const parseNodes = (equation: string, lineId: string): Node[] =>
  *  radicand for roots; open, body, close for brackets. */
 export const flattenAtoms = (nodes: Node[]): Atom[] => {
   const out: Atom[] = [];
-  const walk = (ns: Node[]) => {
+  const walk = (ns: Node[], raised = false) => {
+    const add = (atom: Atom) => out.push(raised ? { ...atom, raised: true } : atom);
     for (const n of ns) {
-      if (n.kind === "leaf") out.push(n.atom);
+      if (n.kind === "leaf") add(n.atom);
       else if (n.kind === "frac") {
-        walk(n.num);
-        out.push(n.bar);
-        walk(n.den);
+        walk(n.num, raised);
+        add(n.bar);
+        walk(n.den, raised);
       } else if (n.kind === "sqrt") {
-        out.push(n.sign);
-        if (n.degree) walk(n.degree);
-        walk(n.radicand);
+        add(n.sign);
+        if (n.degree) walk(n.degree, raised);
+        walk(n.radicand, raised);
       } else if (n.kind === "bracket") {
-        out.push(n.open);
-        walk(n.body);
-        out.push(n.close);
+        add(n.open);
+        walk(n.body, raised);
+        add(n.close);
       } else if (n.kind === "script") {
-        walk(n.body);
+        walk(n.body, raised || n.sup);
       }
     }
   };
@@ -616,20 +623,31 @@ export const reconstructAtomIds = (atoms: Atom[], fillers: string[]): string[][]
   const out: string[][] = [];
   const strip = (s: string) => s.replace(/\s+/g, "");
   let p = 0;
+  const claimed = new Set<string>();
   for (const f of fillers) {
     const target = strip(f);
+    const withScript = /\^\{[^{}]+\}/.test(target);
+    const plainTarget = withScript
+      ? target.replace(/\^\{([^{}]+)\}/g, "$1").replace(/−/g, "-")
+      : target;
     let matched: string[] = [];
-    for (let start = p; start < atoms.length; start++) {
+    for (let offset = 0; offset < atoms.length; offset++) {
+      const start = (p + offset) % atoms.length;
       let buf = "";
+      let sawRaised = false;
       const ids: string[] = [];
       for (let j = start; j < atoms.length; j++) {
-        buf += atoms[j].value;
-        ids.push(atoms[j].id);
-        if (strip(buf) === target) { matched = ids; p = j + 1; break; }
-        if (strip(buf).length > target.length) break;
+        const atom = atoms[j];
+        if (claimed.has(atom.id)) break;
+        sawRaised ||= !!atom.raised || atom.kind === "exponent";
+        buf += withScript ? exponentAtomBody(atom.value).replace(/−/g, "-") : atom.value;
+        ids.push(atom.id);
+        if (strip(buf) === plainTarget && (!withScript || sawRaised)) { matched = ids; p = j + 1; break; }
+        if (strip(buf).length > plainTarget.length) break;
       }
       if (matched.length) break;
     }
+    for (const id of matched) claimed.add(id);
     out.push(matched);
   }
   return out;

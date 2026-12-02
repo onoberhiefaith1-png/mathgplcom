@@ -19,6 +19,14 @@ const matchBrace = (s: string, i: number): number => {
   return -1;
 };
 
+/** A standalone superscript tile has no base until it is written on the board. */
+export const detachedExponentBody = (value: string): string | null => {
+  const source = value.trim();
+  return source.startsWith("^{") && matchBrace(source, 1) === source.length
+    ? source.slice(2, -1) || null
+    : null;
+};
+
 const matchParen = (s: string, i: number): number => {
   if (s[i] !== "(") return -1;
   let depth = 0;
@@ -150,6 +158,22 @@ export const normaliseExponentSyntax = (input: string): string => {
   }
   return out;
 };
+
+/** Find the final grouped exponent without flattening nested scripts. */
+export function trailingExponent(value: string): { base: string; body: string } | null {
+  const source = normaliseExponentSyntax(value);
+  if (!source.endsWith("}")) return null;
+  let depth = 0;
+  for (let i = source.length - 1; i >= 0; i--) {
+    if (source[i] === "}") depth++;
+    else if (source[i] === "{" && --depth === 0) {
+      return source[i - 1] === "^"
+        ? { base: source.slice(0, i - 1), body: source.slice(i + 1, -1) }
+        : null;
+    }
+  }
+  return null;
+}
 
 const plainPiece = (part: string): string => (/^[0-9A-Za-z.]+$/.test(part) ? part : `(${part})`);
 

@@ -14,7 +14,7 @@ import {
 } from "@/lib/lessonnotes/authoredFloatingLines";
 import { looksLikeMathOnly } from "@/lib/notebook/proseGuard";
 import { toUnicodeMath, isStillDirty } from "@/lib/notebook/unicodeMath";
-import { extractTermsFromAscii, dropContextualLeadingPlus } from "./floatingExtractor";
+import { extractTermsFromAscii, dropContextualLeadingPlus, normalizeFloatingChip } from "./floatingExtractor";
 import { expandMatrixFillers, matrixLineChips } from "@/lib/floating/matrixChips";
 import type { SolutionObject } from "@/lib/floating/solutionItems";
 import { assignNoteObjects, readSolutionObjects, isMathBuilderObject, isNoteObject, isPuzzleDiagram, sortByPlacement } from "@/lib/floating/solutionItems";
@@ -154,9 +154,7 @@ const subsectionHasContent = (sub: SubsectionRow): boolean => {
 
 
 const cleanFragments = (items: string[] | undefined | null): string[] =>
-  (items ?? [])
-    .map((item) => toUnicodeMath(String(item ?? "")))
-    .filter((item) => item && !isStillDirty(item));
+  (items ?? []).map((item) => normalizeFloatingChip(String(item ?? ""))).filter(Boolean);
 
 const cleanTeacherFragments = (items: string[] | undefined | null): string[] => {
   const kept = (items ?? [])
