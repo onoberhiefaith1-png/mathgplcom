@@ -12,8 +12,11 @@
 // exact-fraction polynomial canonicaliser (`equationsEquivalent`). The engine
 // only searches the finite space of Floating Numbers the teacher generated.
 
-import { equationsEquivalent, normEq } from "@/lib/smartboard/rowAscii";
+import { equationsEquivalent, normEq, rowToAscii } from "@/lib/smartboard/rowAscii";
 import { linearize, parseLine, structurallyEquivalent } from "@/lib/math/structure";
+import { detachedExponentBody } from "@/lib/notebook/exponentForm";
+import { joinChipsForMirror, mirrorLessonNoteRow } from "@/lib/smartboard/mirrorFromLessonNote";
+import type { Row } from "@/lib/smartboard/mathTree";
 
 export type PredictStatus = "empty" | "incomplete" | "complete" | "no_route" | "incomplete_structure";
 
@@ -128,11 +131,31 @@ const plain = (value: string): string =>
     .replace(/[×·]/g, "*")
     .replace(/÷/g, "/");
 
+function writtenExponentBodies(row: Row): string[] {
+  return row.flatMap((node) => {
+    if (node.kind === "char") return [];
+    const exponent = node.kind === "subsup" ? node.rows[2]
+      : node.kind === "power" ? node.rows[1] : node.kind === "sup" ? node.rows[0] : null;
+    return [...(exponent?.length ? [plain(rowToAscii(exponent))] : []), ...node.rows.flatMap(writtenExponentBodies)];
+  });
+}
+
 /** The atoms still unplaced: each atom the student already wrote is consumed once. */
 export const remainingAtoms = (atoms: readonly string[], studentAscii: string): string[] => {
   let rest = plain(studentAscii);
+  const raised = atoms.some((atom) => detachedExponentBody(atom) !== null)
+    ? writtenExponentBodies(mirrorLessonNoteRow(studentAscii).row)
+    : [];
   const left: string[] = [];
   for (const atom of atoms) {
+    const exponent = detachedExponentBody(atom);
+    if (exponent !== null) {
+      const piece = plain(exponent);
+      const index = raised.findIndex((body) => piece && body.includes(piece));
+      if (index < 0) left.push(atom);
+      else raised[index] = raised[index].replace(piece, "");
+      continue;
+    }
     const piece = plain(atom);
     const at = piece ? rest.indexOf(piece) : -1;
     if (at >= 0) rest = rest.slice(0, at) + rest.slice(at + piece.length);
@@ -142,8 +165,12 @@ export const remainingAtoms = (atoms: readonly string[], studentAscii: string): 
 
 };
 
-const joinRoute = (student: string, route: readonly string[]): string =>
-  [clean(student), ...route.map((r) => clean(r))].filter((p) => p.length > 0).join(" ");
+const joinRoute = (student: string, route: readonly string[]): string => {
+  const parts = [clean(student), ...route.map(clean)].filter(Boolean);
+  return route.some((atom) => detachedExponentBody(atom) !== null)
+    ? joinChipsForMirror(parts)
+    : parts.join(" ");
+};
 
 const CLOSERS = new Set([")", "]", "}"]);
 
@@ -171,7 +198,7 @@ export const insertionPoints = (student: string, caret?: number | null): number[
 export const writeRouteAt = (student: string, at: number, route: readonly string[]): string => {
   const head = student.slice(0, at).trim();
   const tail = student.slice(at).trim();
-  return [head, ...route.map((r) => clean(r)), tail].filter((p) => p.length > 0).join(" ");
+  return [joinRoute(head, route), tail].filter(Boolean).join(" ");
 };
 
 /**

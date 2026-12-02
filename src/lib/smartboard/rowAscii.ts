@@ -174,12 +174,11 @@ export const normEq = (raw: string): string => {
     .replace(/\*\*/g, "^");
   // Drop a single leading "+".
   if (s.startsWith("+")) s = s.slice(1);
-  // Strip parens around a single alphanumeric token: (b) → b, (12) → 12.
+  // Convert authored exponent braces to the board's parenthesized form.
+  // Strip only single atoms: x−1 is one grouped exponent, never x followed by −1.
   for (let i = 0; i < 4; i++) {
-    s = s.replace(/\(([a-z0-9]+)\)/g, "$1");
+    s = s.replace(/\^\{([^{}]+)\}/g, "^($1)").replace(/\(([a-z0-9]+)\)/g, "$1");
   }
-  // Strip parens immediately after a caret around a single token: ^(2) → ^2.
-  s = s.replace(/\^\(([^()]{1,3})\)/g, "^$1");
   return s;
 };
 
@@ -190,6 +189,7 @@ export const equationsMatch = (a: string, b: string): boolean => {
   const nb = normEq(b);
   if (!na || !nb) return false;
   if (na === nb) return true;
+  if (/\^\(/.test(na) || /\^\(/.test(nb)) return false;
   const loose = (s: string) => s.replace(/[()]/g, "");
   return loose(na) === loose(nb);
 };

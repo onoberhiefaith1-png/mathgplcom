@@ -8,8 +8,8 @@ import { adoptLineIdentities, linesByUid } from "@/lib/lessonnotes/lineIdentity"
 import type { FloatingLine, FloatingTableRef } from "@/lib/lessonnotes/floatingCompile";
 import { readSolutionObjects, isMathBuilderObject, isNoteObject, sortByPlacement } from "@/lib/floating/solutionItems";
 import type { SolutionObject } from "@/lib/floating/solutionItems";
-import { toUnicodeMath, isStillDirty } from "@/lib/notebook/unicodeMath";
-import { extractTermsFromAscii, dropContextualLeadingPlus } from "@/lib/smartboard/floatingExtractor";
+import { toUnicodeMath } from "@/lib/notebook/unicodeMath";
+import { extractTermsFromAscii, dropContextualLeadingPlus, normalizeFloatingChip } from "@/lib/smartboard/floatingExtractor";
 import { expandMatrixFillers, matrixLineChips } from "@/lib/floating/matrixChips";
 import { normEq } from "@/lib/smartboard/rowAscii";
 import type { ContainerKind } from "@/lib/smartboard/floatingPlan";
@@ -212,9 +212,7 @@ export const compileAuthoredFloatingLines = (opts: {
 };
 
 const cleanFragments = (items: string[] | undefined | null): string[] =>
-  (items ?? [])
-    .map((item) => toUnicodeMath(String(item ?? "")))
-    .filter((item) => item && !isStillDirty(item));
+  (items ?? []).map((item) => normalizeFloatingChip(String(item ?? ""))).filter(Boolean);
 
 const cleanTeacherFragments = (items: string[] | undefined | null): string[] => {
   const kept = (items ?? [])

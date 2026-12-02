@@ -10,7 +10,7 @@
 
 import type { Node } from "@/lib/mathboard/tokens";
 import { toUnicodeMath, isStillDirty } from "@/lib/notebook/unicodeMath";
-import { normaliseExponentSyntax } from "@/lib/notebook/exponentForm";
+import { detachedExponentBody, normaliseExponentSyntax } from "@/lib/notebook/exponentForm";
 
 export type TermSign = "+" | "−" | "×" | "÷" | "=" | "±" | "<" | ">" | "≤" | "≥";
 
@@ -115,9 +115,8 @@ export const sanitizeFillers = (
   const seen = new Set<StructureKind>();
   const out: string[] = [];
   for (const raw of fillers) {
-    const tok = toUnicodeMath(String(raw ?? "").trim());
+    const tok = normalizeFloatingChip(String(raw ?? ""));
     if (!tok) continue;
-    if (isStillDirty(tok)) continue;
     // Unicode-based structure detection
     if (/√/.test(tok)) seen.add("radical");
     // A completed exponent belongs to its value: 4² and (−3)² are already
@@ -136,6 +135,14 @@ export const sanitizeFillers = (
   }
   return { fillers: out, structures: Array.from(seen) };
 };
+
+/** Normalize a chip without turning a standalone exponent into a baseline glyph. */
+export function normalizeFloatingChip(raw: string): string {
+  const source = raw.trim();
+  if (detachedExponentBody(source) !== null) return source;
+  const normalized = toUnicodeMath(source);
+  return normalized && !isStillDirty(normalized) ? normalized : "";
+}
 
 /** Detect structures present anywhere in a (possibly LaTeX-flavoured) string. */
 export const detectStructures = (src: string): StructureKind[] => {
@@ -668,7 +675,7 @@ const peelProseWord = (body: string): { word: string; rest: string } | null => {
 };
 
 // Generic base^exp split: when the exponent hides arithmetic (e.g.
-// u^(-2+1)), emit "base^{□}" shell chip + the exponent's interior chips.
+// u^(-2+1)), emit a normal base and raised exponent terms.
 const readGenericPower = (src: string): { base: string; exponent: string } | null => {
   const m = src.match(/^([A-Za-z][A-Za-z0-9]*|[0-9]+(?:\.[0-9]+)?)\^(.+)$/);
   if (!m) return null;
@@ -719,10 +726,8 @@ const emitSegmentTerms = (
     return;
   }
   if (genPow && hasHiddenArithmetic(genPow.exponent)) {
-    // LaTeX form so KaTeX renders the placeholder as a real superscript
-    // (stacked top-right) instead of showing a literal "^" caret.
-    out.push(mkTerm(sign, `${genPow.base}^{□}`, synthetic));
-    out.push(...extractTermsFromAscii(genPow.exponent));
+    out.push(mkTerm(sign, genPow.base, synthetic));
+    out.push(...extractTermsFromAscii(genPow.exponent).map((term) => mkTerm("+", `^{${term.ascii}}`, true)));
     return;
   }
 

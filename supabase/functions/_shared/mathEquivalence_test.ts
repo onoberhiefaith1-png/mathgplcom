@@ -7,6 +7,11 @@ import {
   hasCompleteEquationShape,
 } from "./mathEquivalence.ts";
 
+Deno.test("a grouped exponent matches board notation and differs from baseline subtraction", () => {
+  assertEquals(deterministicVerdict("9^{x−1}=27", "(9)^(x−1)=27"), "equal");
+  assertEquals(deterministicVerdict("9^{x−1}=27", "9^x−1=27"), "not_equal");
+});
+
 Deno.test("an equation key rejects either side on its own", async () => {
   assertEquals(hasCompleteEquationShape("x + 7 = 12", "x + 7"), false);
   assertEquals(deterministicVerdict("x + 7 = 12", "x + 7"), "not_equal");

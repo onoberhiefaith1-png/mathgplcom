@@ -21,6 +21,7 @@ import {
   type Node, type Row,
 } from "@/lib/smartboard/mathTree";
 import { assertDisplaySafe } from "@/lib/notebook/mathDisplayGate";
+import { detachedExponentBody, trailingExponent } from "@/lib/notebook/exponentForm";
 import {
   latexToFriendly,
   stripLatexScaffolding,
@@ -468,12 +469,31 @@ export const mirrorLessonNoteRow = (raw: string): MirrorRowResult => {
 export const joinChipsForMirror = (chips: string[]): string => {
   const parts: string[] = [];
   let tail = "";
+  let exponent = "";
+  const finishExponent = () => {
+    if (!exponent) return;
+    const index = parts.length - 1;
+    const previous = index >= 0 ? parts[index] : "";
+    const script = trailingExponent(previous);
+    if (script) parts[index] = `${script.base}^{${script.body.replace(/^□$/, "")}${exponent}}`;
+    else if (/[\p{L}\p{N})\]}□]$/u.test(previous)) parts[index] += `^{${exponent}}`;
+    else parts.push(`^{${exponent}}`);
+    exponent = "";
+  };
   for (const raw of chips) {
-    const chip = raw ?? "";
+    const chip = raw?.trim() ?? "";
+    if (!chip) continue;
     const lifted = liftUnicodeScripts(chip, tail);
+    const body = detachedExponentBody(lifted);
+    if (body !== null) {
+      exponent += body;
+      continue;
+    }
+    finishExponent();
     parts.push(lifted);
-    if (chip.trim()) tail = chip;
+    tail = chip;
   }
+  finishExponent();
   return parts.join(" ");
 };
 

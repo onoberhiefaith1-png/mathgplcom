@@ -22,12 +22,13 @@ import {
   STRUCTURE_MARKUP,
   extractTermsFromAscii,
   renderTermLabel,
+  normalizeFloatingChip,
 } from "@/lib/smartboard/floatingExtractor";
-import { toUnicodeMath, isStillDirty } from "@/lib/notebook/unicodeMath";
+import { toUnicodeMath } from "@/lib/notebook/unicodeMath";
 import { toast } from "@/hooks/use-toast";
 import EquationAtoms from "@/components/floating/EquationAtoms";
 import { parseAtoms, reconstructAtomIds } from "@/lib/floating/atoms";
-import { buildChip as buildAtomChip, swapChips, type Chip } from "@/lib/floating/highlightEngine";
+import { swapChips, type Chip } from "@/lib/floating/highlightEngine";
 import { gridFromMatrixLatex } from "@/lib/floating/tableGrid";
 
 const newVaultId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -126,8 +127,8 @@ export const FloatingWorkspace = ({
   };
 
   const updateFiller = (visualIdx: number, raw: string) => {
-    const v = toUnicodeMath(raw.trim());
-    if (!v || isStillDirty(v)) {
+    const v = normalizeFloatingChip(raw);
+    if (!v) {
       removeFiller(visualIdx);
       return;
     }
@@ -144,8 +145,8 @@ export const FloatingWorkspace = ({
   };
 
   const addFiller = (raw: string) => {
-    const v = toUnicodeMath(raw.trim());
-    if (!v || isStillDirty(v)) return;
+    const v = normalizeFloatingChip(raw);
+    if (!v) return;
     const nextFillers = [...line.fillers, v];
     const nextSel = [...padSel(line.fillersSelected, line.fillers.length), false];
     onChange({
@@ -218,12 +219,8 @@ export const FloatingWorkspace = ({
 
   /* ── Build atom-backed chips so EquationAtoms can split/merge correctly ── */
   const atomsForLine = parseAtoms(line.equation, line.lineId);
-  const atomsById = new Map(atomsForLine.map((a) => [a.id, a] as const));
   const reconstructed = reconstructAtomIds(atomsForLine, line.fillers);
-  const chipsForLine: Chip[] = line.fillers.map((value, i) => {
-    const ids = reconstructed[i] ?? [];
-    return ids.length ? buildAtomChip(atomsById, ids) : { atomIds: [], value };
-  });
+  const chipsForLine: Chip[] = line.fillers.map((value, i) => ({ atomIds: reconstructed[i] ?? [], value }));
 
   const onAtomApply = (nextChips: Chip[]) => {
     const nextFillers = nextChips.map((c) => c.value).filter(Boolean);
@@ -478,7 +475,7 @@ export const FloatingWorkspace = ({
           // is meant for AI-generated free-form strings.
           const isStructural =
             /\\frac|\\sqrt|\\begin\{|\\sum|\\prod|\\int|\\oint|\\lim|\\binom|\\left/.test(f) ||
-            /□/.test(f);
+            /\^\{|□/.test(f);
           const cleaned = isStructural ? f : toUnicodeMath(f);
            if (!cleaned.trim()) return null;
           // Multi-term chips (e.g. "Ax²+Bx+C") must show the WHOLE expression,

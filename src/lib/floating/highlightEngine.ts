@@ -16,11 +16,12 @@
 // No Floating Number Laws here — those belong to AI Generation Mode.
 
 
-import type { Atom, Node } from "./atoms";
+import { exponentAtomBody, type Atom, type Node } from "./atoms";
 
 export type ChipNode =
   | { kind: "atom"; atom: Atom }
   | { kind: "slot" }
+  | { kind: "sup"; body: ChipNode[] }
   | { kind: "frac"; bar: Atom; num: ChipNode[]; den: ChipNode[] }
   | { kind: "sqrt"; sign: Atom; radicand: ChipNode[]; degree?: ChipNode[] }
   | { kind: "bracket"; open: Atom; close: Atom; body: ChipNode[] };
@@ -34,11 +35,6 @@ export interface Chip {
    *  structural atom). Renderers should draw this instead of parsing `value`. */
   structure?: ChipNode[];
 }
-
-export const buildChip = (atomsById: Map<string, Atom>, ids: string[]): Chip => ({
-  atomIds: [...ids],
-  value: ids.map((id) => atomsById.get(id)?.value ?? "").join(""),
-});
 
 /* ───────── Structural reconstruction ───────── */
 
@@ -54,6 +50,7 @@ const collectAtomIds = (nodes: ChipNode[]): string[] => {
   for (const n of nodes) {
     if (n.kind === "atom") out.push(n.atom.id);
     else if (n.kind === "slot") { /* no atom */ }
+    else if (n.kind === "sup") out.push(...collectAtomIds(n.body));
     else if (n.kind === "frac") {
       out.push(...collectAtomIds(n.num));
       out.push(n.bar.id);
@@ -74,7 +71,9 @@ const collectAtomIds = (nodes: ChipNode[]): string[] => {
 const nodesToLatex = (nodes: ChipNode[]): string => {
   let s = "";
   for (const n of nodes) {
-    if (n.kind === "atom") s += n.atom.value;
+    if (n.kind === "atom") {
+      s += n.atom.kind === "exponent" ? `^{${exponentAtomBody(n.atom.value)}}` : n.atom.value;
+    } else if (n.kind === "sup") s += `^{${nodesToLatex(n.body)}}`;
     else if (n.kind === "slot") s += "□";
     else if (n.kind === "frac") {
       const num = nodesToLatex(n.num) || "□";
@@ -135,7 +134,9 @@ const buildSlot = (nodes: Node[], selected: Set<string>): ChipNode[] => {
         out.push(...buildSlot(n.body, selected));
       }
     } else if (n.kind === "script") {
-      out.push(...buildSlot(n.body, selected));
+      const body = buildSlot(n.body, selected);
+      if (n.sup && body.length) out.push({ kind: "sup", body });
+      else out.push(...body);
     }
   }
   return out;
@@ -274,16 +275,12 @@ export const applySelection = (
   // atom (per the teacher's *original* selection, not the coverage set).
   const newChips: Chip[] = runs.map((run) => {
     const runSelected = new Set(run.filter((id) => expanded.has(id)));
-    const structuralIds = run.filter((id) => expanded.has(id));
-    if (hasStructural(structuralIds, byId)) {
-      const built = buildSlot(tree, runSelected);
-      return {
-        atomIds: collectAtomIds(built),
-        value: nodesToLatex(built),
-        structure: built,
-      };
-    }
-    return buildChip(byId, [...runSelected]);
+    const built = buildSlot(tree, runSelected);
+    return {
+      atomIds: collectAtomIds(built),
+      value: nodesToLatex(built),
+      ...(hasStructural([...runSelected], byId) ? { structure: built } : {}),
+    };
   }).filter((c) => c.atomIds.length > 0 || c.value);
 
   // Order new chips by the teacher's click order: the chip containing the

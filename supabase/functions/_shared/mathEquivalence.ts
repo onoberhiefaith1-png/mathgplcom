@@ -67,8 +67,17 @@ const SUPERSCRIPT: Record<string, string> = {
   "⁺": "+", "⁻": "-", "⁽": "(", "⁾": ")",
 };
 
+function groupBracedExponents(source: string): string {
+  for (let i = 0; i < 8; i++) {
+    const grouped = source.replace(/\^\{([^{}]+)\}/g, "^($1)");
+    if (grouped === source) break;
+    source = grouped;
+  }
+  return source;
+}
+
 export function normalize(input: string): string {
-  let s = String(input ?? "");
+  let s = groupBracedExponents(String(input ?? ""));
   s = s.replace(/\u2212/g, "-");
   s = s.replace(/[–—]/g, "-");
   s = s.replace(/\u00d7/g, "*");
@@ -145,6 +154,8 @@ export function canonicalStructure(input: string): string {
     s = next;
   }
   s = s.replace(/√\s*\(([^()]*)\)/g, "sqrt($1)").replace(/√\s*([A-Za-z0-9])/g, "sqrt($1)");
+  // An entire exponent is a group, in both the answer key and board output.
+  s = groupBracedExponents(s);
   // Braces around single atoms are pure LaTeX grouping noise.
   s = s.replace(/\{\s*([^{}\s])\s*\}/g, "$1");
   s = s.replace(/\s+/g, "").replace(/[\u0001\u0002]+$/g, "");
