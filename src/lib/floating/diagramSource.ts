@@ -13,7 +13,7 @@
 // and edited from either place.
 
 import type { SolutionObject } from "./solutionItems";
-import { isPuzzleDiagram } from "./solutionItems";
+import { flattenObjectAttrs, isMathBuilderObject, isPuzzleDiagram } from "./solutionItems";
 
 type Attrs = Record<string, any>;
 export type Scene = { meta?: Record<string, unknown> } & Record<string, unknown>;
@@ -80,6 +80,7 @@ export function findSourceObject<T extends Pick<SolutionObject, "objId" | "nodeT
  * newer save. The copy keeps its own identity, placement and activity flag.
  */
 export function refreshDiagramCopy<T extends SolutionObject>(copy: T, sources: readonly SolutionObject[]): T {
+  if (isMathBuilderObject(copy)) return refreshBuilderCopy(copy, sources);
   if (!isPuzzleDiagram(copy)) return copy;
   const source = findSourceObject(copy, sources);
   if (!source || !isPuzzleDiagram(source)) return copy;
@@ -87,6 +88,44 @@ export function refreshDiagramCopy<T extends SolutionObject>(copy: T, sources: r
   if (copy.attrs?.diagramActivity === true) attrs.diagramActivity = true;
   else delete attrs.diagramActivity;
   return { ...copy, attrs };
+}
+
+/**
+ * NB-29: a highlighted Math Builder (Venn, number-base table, chart, …) is a
+ * copy too. The lesson note is its single source of truth, so labels, the
+ * universal set (ξ), shading and values typed AFTER it was highlighted reach
+ * the Floating Numbers page and the Smartboard instead of staying frozen.
+ * The copy keeps its identity; attributes and line position refresh.
+ */
+function refreshBuilderCopy<T extends SolutionObject>(copy: T, sources: readonly SolutionObject[]): T {
+  const source = findSourceObject(copy, sources);
+  if (!source || !isMathBuilderObject(source)) return copy;
+  const builder = (attrs: Attrs | undefined) => flattenObjectAttrs(attrs ?? {}).mathBuilder;
+  if (builder(source.attrs) !== builder(copy.attrs)) return copy;
+  const afterLine = Number.isFinite(source.afterLine) ? source.afterLine : copy.afterLine;
+  if (afterLine === copy.afterLine && JSON.stringify(source.attrs ?? {}) === JSON.stringify(copy.attrs ?? {})) return copy;
+  // The position travels too: a note re-saved with the corrected line count
+  // re-orders the diagram among the highlighted lines on the next save.
+  return { ...copy, attrs: { ...source.attrs }, afterLine };
+}
+
+/** The table snapshot a saved floating line carries, redrawn with the lesson
+ *  note's current Math Builder attributes (labels, ξ, shading). The cells the
+ *  lines were generated from are kept, so chips and marks never shift. */
+export function refreshTableSnapshot<R extends { objId?: string; grid?: any } | undefined>(
+  table: R,
+  sources: readonly SolutionObject[],
+): R {
+  const grid = table?.grid;
+  if (!table || !grid || !grid.structureAttrs || !sources.length) return table;
+  const source = sources.find((object) => object.objId === table.objId && isMathBuilderObject(object));
+  if (!source) return table;
+  const fresh = flattenObjectAttrs(source.attrs ?? {});
+  const { attrs: _nested, ...flat } = fresh;
+  if (flat.mathBuilder !== grid.structureAttrs.mathBuilder) return table;
+  const structureAttrs = { ...grid.structureAttrs, ...flat };
+  if (JSON.stringify(structureAttrs) === JSON.stringify(grid.structureAttrs)) return table;
+  return { ...table, grid: { ...grid, structureAttrs } };
 }
 
 /** Refresh every highlighted diagram (and note diagram) against the lesson note. */

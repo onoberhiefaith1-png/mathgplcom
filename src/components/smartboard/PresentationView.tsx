@@ -63,7 +63,7 @@ import {
   type TableEntries,
   type TableValidation,
 } from "@/lib/smartboard/tableActivity";
-import { tableBoardAnchorRow } from "@/lib/smartboard/tableBoardAnchor";
+import { tableBoardAnchorRow, tableWriteUpRows } from "@/lib/smartboard/tableBoardAnchor";
 import { boardFontVars } from "@/lib/smartboard/boardText";
 import { SmartboardRootContext } from "./SmartboardRoot";
 import AiEditWorkspace from "./AiEditWorkspace";
@@ -1624,6 +1624,9 @@ const PresentationView = ({
   const tableInsertionNonce = useRef(0);
   const [tableInsertion, setTableInsertion] = useState<{ objId: string; key: string; nonce: number; source: string } | null>(null);
   const [placedTables, setPlacedTables] = useState<Record<string, { row: number }>>({});
+  /** Rows a placed table sits on — never offered as an empty writing row. */
+  const placedTableRowsRef = useRef<Set<number>>(new Set());
+  placedTableRowsRef.current = new Set(Object.values(placedTables).map((placement) => Math.floor(placement.row)));
   type Snap = {
     freeLines: FreeLineMap;
     lineOffsets: Record<number, number>;
@@ -2245,7 +2248,9 @@ const PresentationView = ({
           (!!whole && rowHasVisibleInk(whole)) ||
           (!!half && rowHasVisibleInk(half)) ||
           notebookRowLines.has(r) ||
-          extraNoteRows.has(r)
+          extraNoteRows.has(r) ||
+          // NB-29: a placed table owns its row — never park on it.
+          placedTableRowsRef.current.has(r)
         );
       };
       // UNCAPPED walk — a bounded walk here used to expire on dense
@@ -2317,7 +2322,9 @@ const PresentationView = ({
         (!!whole && rowHasVisibleInk(whole)) ||
         (!!half && rowHasVisibleInk(half)) ||
         notebookRowLines.has(r) ||
-        newNotebookRows.includes(r)
+        newNotebookRows.includes(r) ||
+        // NB-29: a note written after a table lands below it, not on it.
+        placedTableRowsRef.current.has(r)
       );
     };
     for (const m of mirrored) {
@@ -2738,10 +2745,12 @@ const PresentationView = ({
     const a = bandStart(L), b = bandEnd(L);
     if (r < a || r > b) return false;
     if (notebookRowLines.has(r) || notebookRowLines.has(line)) return false;
+    // NB-29: a placed table owns its row; the next line goes below it.
+    if (placedTableRowsRef.current.has(r)) return false;
     if (rowHasInk(r) || rowHasInk(line)) return false;
     if (rowCoveredByStructure(r, L)) return false;
     return true;
-  }, [notebookRowLines, rowHasInk, rowCoveredByStructure]);
+  }, [notebookRowLines, rowHasInk, rowCoveredByStructure, placedTables]);
 
   // First empty writable row inside the active beat's band. This is used only
   // at checkpoints (open Solution / Enter / note / line-complete / scrollbar),
@@ -3828,7 +3837,19 @@ const PresentationView = ({
     // the writing-sensor position — that left a large gap on the board.
     const start = activeLayout ? bandStart(activeLayout) : 0;
     const end = activeLayout ? bandEnd(activeLayout) : Number.POSITIVE_INFINITY;
-    const writeUpRows = [...notebookRowLines].filter((r) => r >= start && r <= end);
+    // NB-29: WRITE-UP ORDER. The table belongs where the sensor is when its
+    // line is reached — under every solved line and note that comes before
+    // it, never on top of them. Rows written for later lines do not count.
+    const firstMember = Math.min(...activeTableGroup.memberLineIdxs, activeLineIdx);
+    const writeUpRows = tableWriteUpRows({
+      ink: freeLinesRef.current,
+      owners: rowOwnersRef.current,
+      noteRows: notebookRowLines,
+      start,
+      end,
+      beforeLine: firstMember,
+      hasInk: rowHasVisibleInk,
+    });
     const row = tableBoardAnchorRow(start, writeUpRows);
     setPlacedTables((prev) => ({
       ...prev,
@@ -3836,7 +3857,7 @@ const PresentationView = ({
     }));
     setExpandedTables((prev) => ({ ...prev, [activeTableGroup.objId]: true }));
     setActiveTableObjId(activeTableGroup.objId);
-  }, [activeTableGroup, placedTables, activeLayout, notebookRowLines]);
+  }, [activeTableGroup, placedTables, activeLayout, notebookRowLines, activeLineIdx]);
 
   /** Clear = drop every student-entered value. Retained cells, formulas,
    *  headings, structure, formatting and orientation are untouched. */
@@ -6429,7 +6450,11 @@ const PresentationView = ({
     (): BoardSnapshot => ({
       ink: freeLinesRef.current,
       rowOwners: rowOwnersRef.current,
-      lockedRows: notebookRowLinesRef.current,
+      // NB-29: a placed table's row is taken — a note written after the
+      // table lands below it (the table pushes those rows down).
+      lockedRows: placedTableRowsRef.current.size
+        ? new Set([...notebookRowLinesRef.current, ...placedTableRowsRef.current])
+        : notebookRowLinesRef.current,
       bandStartRow: activeLayout ? bandStart(activeLayout) : 0,
     }),
     // bandStart is a pure helper; refs are stable identities.

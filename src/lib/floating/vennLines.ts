@@ -88,3 +88,24 @@ export const unassignedVennKeys = (lines: FloatingLine[], grid: Grid): string[] 
 export const dropEmptyVennLines = (lines: FloatingLine[]): FloatingLine[] =>
   lines.filter((l) => !(l.table && isVennStructure((l.table.grid as any)?.structureId)
     && l.table.orientation !== "subcell" && !(l.table.cellKeys?.length) && !(l.fillers?.length)));
+
+/** NB-29: a value added to the diagram after its lines were generated (most
+ *  often the universal value ξ typed later in the lesson note) is placed on
+ *  the diagram's FIRST line, so it appears on the Floating Numbers page and
+ *  the Smartboard without regenerating. A value the teacher removed from the
+ *  diagram leaves its line. Returns the same array when nothing changes. */
+export const adoptNewVennValues = (lines: FloatingLine[], grid: Grid): FloatingLine[] => {
+  if (!isVennGrid(grid)) return lines;
+  const own = lines.filter((l) => vennLineOf(l, grid.objId));
+  if (!own.length) return lines;
+  const valid = new Set(vennValueKeys(grid));
+  const missing = unassignedVennKeys(lines, grid);
+  const stale = own.some((l) => (l.table?.cellKeys ?? []).some((k) => !valid.has(k)));
+  if (!missing.length && !stale) return lines;
+  const first = own[0];
+  return lines.map((l) => {
+    if (!vennLineOf(l, grid.objId)) return l;
+    const keys = (l.table?.cellKeys ?? []).filter((k) => valid.has(k));
+    return withKeys(l, grid, l === first ? [...keys, ...missing] : keys);
+  });
+};

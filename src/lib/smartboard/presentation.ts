@@ -19,7 +19,7 @@ import { expandMatrixFillers, matrixLineChips } from "@/lib/floating/matrixChips
 import type { SolutionObject } from "@/lib/floating/solutionItems";
 import { assignNoteObjects, readSolutionObjects, isMathBuilderObject, isNoteObject, isPuzzleDiagram, sortByPlacement } from "@/lib/floating/solutionItems";
 import { boardObjects, orderByPlacement } from "@/lib/lessonnotes/lessonOutline";
-import { refreshDiagramCopy } from "@/lib/floating/diagramSource";
+import { refreshDiagramCopy, refreshTableSnapshot } from "@/lib/floating/diagramSource";
 
 /** Objects stored on a block, filtered to what the student board may show. */
 const blockObjects = (block?: BlockRow | null): SolutionObject[] => {
@@ -582,7 +582,9 @@ export const buildReservoirs = (sections: SectionRow[]): Reservoir[] => {
             groupId: (rl as any).groupId,
             sourceUid: (rl as any).sourceUid,
 
-            table: (rl as any).table,
+            // NB-29: a Math Builder is drawn with the lesson note's current
+            // labels / ξ / shading; the generated cells stay as saved.
+            table: refreshTableSnapshot((rl as any).table, solutionSourceObjects),
             noteObjects: lineNoteObjects.length ? lineNoteObjects : undefined,
           });
         }

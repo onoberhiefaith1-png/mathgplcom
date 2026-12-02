@@ -8,6 +8,9 @@
 //
 // When the universal label ends in a number (or is "ξ =" with the number left
 // blank) that number becomes a fifth placeable value, cell 0:4.
+//
+// NB-29: a bare set symbol ("ξ", "U", "ε", "S") is the same as "ξ =" with the
+// value left blank, so the ξ label and its placeholder always show.
 
 export const VENN_REGIONS = ["onlyA", "both", "onlyB", "neither"] as const;
 export type VennRegion = (typeof VENN_REGIONS)[number];
@@ -15,6 +18,12 @@ export type VennShading = Partial<Record<VennRegion, string>>;
 
 /** Cell key of the universal value (row 0, after the four regions). */
 export const VENN_UNIVERSAL_KEY = "0:4";
+
+/** The universal label every Venn starts with. */
+export const VENN_UNIVERSAL_PREFIX = "ξ =";
+
+/** A label that is only the universal-set symbol (no "=" and no value). */
+const BARE_SYMBOL = /^(?:ξ|ε|U|S|E|μ|n\(ξ\)|n\(U\))$/;
 
 export const VENN_SHADE_COLOURS = ["#fde68a", "#bfdbfe", "#bbf7d0", "#fbcfe8", "#ddd6fe", "#fed7aa"];
 
@@ -63,13 +72,14 @@ export const parseVennUniversal = (raw: unknown): VennUniversal => {
     return { label, prefix: m[1].trim(), value: m[2], placeable: true };
   }
   if (/=\s*$/.test(label)) return { label, prefix: label, value: "", placeable: true };
+  if (BARE_SYMBOL.test(label)) return { label, prefix: `${label} =`, value: "", placeable: true };
   return { label, prefix: label, value: "", placeable: false };
 };
 
 /** Rebuild the universal label after its value changed on the grid. */
 export const withVennUniversalValue = (raw: unknown, value: string): string => {
   const u = parseVennUniversal(raw);
-  const prefix = u.label ? u.prefix : "ξ =";
+  const prefix = u.label ? u.prefix : VENN_UNIVERSAL_PREFIX;
   const v = String(value ?? "").trim();
   return v ? `${prefix} ${v}`.trim() : prefix;
 };

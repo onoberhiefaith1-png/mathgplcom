@@ -11,7 +11,7 @@ import { startLessonWorkflow } from "@/lib/diagnostics/lessonWorkflow";
 // make as many separate selections as they want; each one becomes one
 // floating-number block, in the order they were made.
 //
-import { looksLikeWorkedSolutionRow } from "@/lib/notebook/proseGuard";
+import { hasProseWord, looksLikeWorkedSolutionRow } from "@/lib/notebook/proseGuard";
 // Undo / Redo (buttons + ⌘Z / ⇧⌘Z) revert highlight actions.
 
 import { tokenizerFor } from "@/lib/notebook/mathTokens";
@@ -171,7 +171,15 @@ const stripMathLines = (text: string): string =>
 export const highlightTokVersion = (source: Highlight[]): 1 | 2 =>
   source.some((h) => !h.notebookOnly && !h.object && h.tokens.length > 0 && h.tokVer !== 2) ? 1 : 2;
 
-export const recomputeNotebooks = (source: Highlight[], lines: string[]): Highlight[] => {
+export const recomputeNotebooks = (
+  source: Highlight[],
+  lines: string[],
+  /** NB-29: diagrams/tables in the write-up. Prose written AFTER a diagram
+   *  belongs after the diagram, so the note span of the highlight above is
+   *  cut at the diagram and the rest is reported in `objectNotes` by uid. */
+  stops: ReadonlyArray<{ uid: string; line: number }> = [],
+  objectNotes?: Map<string, string>,
+): Highlight[] => {
   const realSource = source.filter((h) => !h.notebookOnly && h.tokens.length > 0);
   if (realSource.length === 0) return realSource;
   const tokenize = tokenizerFor(highlightTokVersion(realSource));
@@ -179,10 +187,22 @@ export const recomputeNotebooks = (source: Highlight[], lines: string[]): Highli
   const flat: Array<{ line: number; tok: number; src: string; pos: number }> = [];
   rows.forEach((toks, line) => toks.forEach((src, tok) => flat.push({ line, tok, src, pos: flat.length })));
   const posByKey = new Map(flat.map((t) => [`${t.line}:${t.tok}`, t.pos] as const));
+  // NB-29: a line the teacher highlighted only PART of ("French = 35" with
+  // "= 35" highlighted) keeps its unhighlighted words as the note — the label
+  // she reads before placing the value. The whole line looks like a worked
+  // equation, so judging the line (not the leftover words) dropped every such
+  // note. Fully unhighlighted lines keep the whole-line test.
+  const partlyHighlighted = new Set(realSource.flatMap((h) => h.tokens.map((t) => t.line)));
+  const leftoverIsProse = (line: number, fromPos: number, toPos: number): boolean => {
+    const words = flat.filter((t) => t.line === line && t.pos >= fromPos && t.pos <= toPos).map((t) => t.src).join(" ");
+    return hasProseWord(words) && !looksLikeMathLine(words);
+  };
   const chunk = (fromPos: number, toPos: number): string => {
     if (toPos < fromPos) return "";
     const picked = flat.filter((t) =>
-      t.pos >= fromPos && t.pos <= toPos && !looksLikeMathLine(lines[t.line]),
+      t.pos >= fromPos && t.pos <= toPos && (partlyHighlighted.has(t.line)
+        ? leftoverIsProse(t.line, fromPos, toPos)
+        : !looksLikeMathLine(lines[t.line])),
     );
     const byLine = new Map<number, string[]>();
     for (const t of picked) {
@@ -192,7 +212,11 @@ export const recomputeNotebooks = (source: Highlight[], lines: string[]): Highli
     }
     const joined = Array.from(byLine.entries())
       .sort((a, b) => a[0] - b[0])
-      .map(([, toks]) => toks.join(" ").trim())
+      // A label left of a highlighted "= 35" keeps no dangling "=" / ":".
+      .map(([line, toks]) => {
+        const text = toks.join(" ").trim();
+        return partlyHighlighted.has(line) ? text.replace(/^[=:≈]\s*|\s*[=:≈]$/g, "").trim() : text;
+      })
       .filter(Boolean)
       .join("\n")
       .trim();
@@ -214,18 +238,33 @@ export const recomputeNotebooks = (source: Highlight[], lines: string[]): Highli
       };
     })
     .sort((a, b) => (a.firstLine - b.firstLine) || (a.firstTok - b.firstTok));
+  // First token position at or after each diagram's line.
+  const stopPos = stops
+    .map((stop) => ({ uid: stop.uid, pos: flat.find((t) => t.line >= stop.line)?.pos ?? flat.length }))
+    .sort((a, b) => a.pos - b.pos);
+  /** The note for [fromPos, toPos], minus the parts after a diagram inside
+   *  that span (those go to the diagram). */
+  const splitChunk = (fromPos: number, toPos: number): string => {
+    const inside = stopPos.filter((stop) => stop.pos >= fromPos && stop.pos <= toPos + 1);
+    if (!inside.length) return chunk(fromPos, toPos);
+    inside.forEach((stop, k) => {
+      const until = k + 1 < inside.length ? inside[k + 1].pos - 1 : toPos;
+      objectNotes?.set(stop.uid, chunk(stop.pos, until));
+    });
+    return chunk(fromPos, inside[0].pos - 1);
+  };
   const notebookByGroup = new Map<number, string>();
   for (let i = 0; i < ordered.length; i++) {
     const cur = ordered[i];
     const next = ordered[i + 1];
-    notebookByGroup.set(cur.h.groupId, chunk(cur.end + 1, (next?.start ?? flat.length) - 1));
+    notebookByGroup.set(cur.h.groupId, splitChunk(cur.end + 1, (next?.start ?? flat.length) - 1));
   }
   // Rule 1 Case B: any unhighlighted prose BEFORE the first highlight
   // becomes its OWN standalone notebook-only entry — never merged into
   // the following floating number. (Spec: notebook is always paired with
   // the highlight ABOVE it; leading prose has no highlight above, so it
   // stands alone with no floating number.)
-  const leading = chunk(0, ordered[0].start - 1);
+  const leading = splitChunk(0, ordered[0].start - 1);
   const out = realSource.map((h) => ({ ...h, precedingNotebook: notebookByGroup.get(h.groupId) ?? "" }));
   if (leading) {
     out.unshift({
@@ -248,7 +287,7 @@ const firstLineOf = (h: Highlight): number => {
   return h.tokens.length ? Math.min(...h.tokens.map((t) => t.line)) : Number.MAX_SAFE_INTEGER;
 };
 
-const orderedHighlights = (
+export const orderedHighlights = (
   source: Highlight[],
   lines: string[],
   allObjects: SolutionObject[] = [],
@@ -256,10 +295,18 @@ const orderedHighlights = (
   // Text highlights keep the existing notebook-checkpoint behaviour untouched.
   const textOnly = source.filter((h) => !h.object);
   const objects = source.filter((h) => !!h.object);
-  const withNotebooks = recomputeNotebooks(textOnly, lines);
+  const objectNotes = new Map<string, string>();
+  const stops = objects.flatMap((h) => h.uid && h.object && Number.isFinite(h.object.afterLine)
+    ? [{ uid: h.uid, line: h.object.afterLine }] : []);
+  const withNotebooks = recomputeNotebooks(textOnly, lines, stops, objectNotes);
+  const notedObjects = objects.map((h) => {
+    if (!withNotebooks.length) return h;
+    const note = (h.uid ? objectNotes.get(h.uid) : undefined) ?? "";
+    return (h.precedingNotebook ?? "") === note ? h : { ...h, precedingNotebook: note };
+  });
   const activeDiagramIds = new Set(objects.flatMap(({ object }) =>
     object && (isDiagramActivity(object) || isMathBuilderObject(object)) ? [object.objId] : []));
-  const positioned = [...withNotebooks, ...objects].map((entry) => ({ entry, pos: firstLineOf(entry) }));
+  const positioned = [...withNotebooks, ...notedObjects].map((entry) => ({ entry, pos: firstLineOf(entry) }));
   if (activeDiagramIds.size && withNotebooks.length === 0) {
     // A diagram-only selection still carries any prose before and after the
     // diagram as ordinary lesson notes, in the original document order.

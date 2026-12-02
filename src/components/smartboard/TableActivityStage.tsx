@@ -423,8 +423,11 @@ const TableActivityStage = ({
       style={{ color: ink, width: "100%" }}
     >
       {/* The Lesson Note grid is the complete Game object; its table label is
-          not repeated above it. Smartboard keeps the collapsible lesson line. */}
-      {!lessonNoteFidelity && (
+          not repeated above it. Smartboard keeps the collapsible lesson line.
+          NB-29: an open Math Builder diagram (Venn, number-base table, …) is
+          drawn without the small "▼ Two-set Venn diagram" header, which sat
+          over the solved line above it; collapse/expand stays in the tools. */}
+      {!lessonNoteFidelity && !(open && !(grid as any).object && isMathBuilderActivity(grid)) && (
         <button
           onClick={() => { onOpenChange(!open); }}
           className="inline-flex items-center gap-2 text-left"

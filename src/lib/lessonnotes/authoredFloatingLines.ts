@@ -177,6 +177,22 @@ export const compileAuthoredFloatingLines = (opts: {
           });
         }
       }
+      // NB-29: prose written after the diagram is shown after it.
+      const afterNote = String(h.precedingNotebook ?? "").trim();
+      if (afterNote) {
+        out.push({
+          lineId: `${String(h.uid ?? `note-${out.length}`)}-after`,
+          sourceUid: h.uid,
+          equation: "",
+          fillers: [],
+          containers: [],
+          arrangement: [],
+          marks: 0,
+          notebook: afterNote,
+          notebookOnly: true,
+          noteOnly: true,
+        });
+      }
       continue;
     }
     const payload = String(h.payload ?? "").trim();

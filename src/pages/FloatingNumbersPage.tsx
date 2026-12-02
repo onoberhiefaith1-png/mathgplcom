@@ -2,7 +2,7 @@
 // solution. Same notebook aesthetic. Lets the teacher generate, edit, rearrange and
 // compile the Master Floating Bucket the Smartboard will later read.
 
-import { dropEmptyVennLines, isVennGrid, moveVennValue, vennCellValue, vennValueKeys } from "@/lib/floating/vennLines";
+import { adoptNewVennValues, dropEmptyVennLines, isVennGrid, moveVennValue, vennCellValue, vennValueKeys } from "@/lib/floating/vennLines";
 import { registerTutorAction } from "@/lib/assistant/actions";
 import { deleteChip, keepTogether, mergeChips, moveChip } from "@/lib/assistant/floatingOps";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -767,9 +767,12 @@ const FloatingNumbersPage = () => {
           if (e.kind === "table") {
             // Restore the table's saved lines, refreshed with the latest grid.
             const saved = byTable.get(e.objId) ?? [];
-            for (const s of saved) {
-              reconciled.push({ ...s, table: { ...s.table!, grid: e.grid } });
-            }
+            const refreshed = saved.map((s) => ({ ...s, table: { ...s.table!, grid: e.grid } }));
+            // NB-29: a Venn value added in the lesson note after Generate
+            // (the universal ξ value) joins the diagram's first line.
+            const adopted = adoptNewVennValues(refreshed, e.grid as any);
+            if (adopted !== refreshed) dirtyRef.current = true;
+            reconciled.push(...adopted);
             continue;
           }
           const payload = String(e.highlight.payload ?? "");

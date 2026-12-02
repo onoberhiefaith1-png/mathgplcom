@@ -273,6 +273,11 @@ export const segmentHome = (seg: LessonSegment): SegmentHome => ({
   label: seg.label,
 });
 
+/** Non-empty text lines in `entries` once each entry is split on newlines —
+ *  the same lines the Highlighting and Floating Numbers pages see. */
+const textLineCount = (entries: string[]): number =>
+  entries.reduce((n, entry) => n + entry.split("\n").filter((line) => line.trim()).length, 0);
+
 export function renderSegmentBody(
   nodes: Node[],
   inSolution = false,
@@ -302,7 +307,11 @@ export function renderSegmentBody(
       family,
       label: familyLabel(family, attrs),
       attrs,
-      afterLine: lines.length,
+      // NB-29: counted in TEXT LINES, the unit every reader splits the
+      // solution into. A paragraph with Shift+Enter breaks or a list is one
+      // entry here but several lines there; counting entries put a diagram
+      // above lines that come before it in the note.
+      afterLine: textLineCount(lines),
       inline: INLINE_OBJECT_TYPES.has(nodeType),
       inSolution,
       // A diagram is permanent lesson content: it always travels to the

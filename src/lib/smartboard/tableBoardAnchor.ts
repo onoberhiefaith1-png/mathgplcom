@@ -19,3 +19,46 @@ export const tableBoardAnchorRow = (
   }
   return Number.isFinite(last) ? last + 1 : start;
 };
+
+type InkTag = { sbOwner?: number; sbNoteLine?: number };
+
+/**
+ * NB-29 — rows of write-up that come BEFORE a table in the write-up order:
+ * every solved line, note and untagged write-up in the band whose owner is a
+ * line earlier than the table's first line. Rows of later lines are ignored,
+ * so the table always lands right under the previous line (where the sensor
+ * is), never on top of solved steps and never pushed below later work.
+ */
+export const tableWriteUpRows = (opts: {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ink: Record<number, any[]>;
+  owners: Record<number, number>;
+  noteRows: Iterable<number>;
+  start: number;
+  end: number;
+  beforeLine: number;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  hasInk: (row: any) => boolean;
+}): number[] => {
+  const { ink, owners, start, end, beforeLine, hasInk } = opts;
+  const ownerOf = (r: number): number | undefined => {
+    const row = (ink[r] ?? []) as InkTag[];
+    const tagged = row.find((n) => n && (n.sbOwner !== undefined || n.sbNoteLine !== undefined));
+    return tagged?.sbNoteLine ?? tagged?.sbOwner ?? owners[Math.floor(r)];
+  };
+  const before = (r: number) => {
+    const owner = ownerOf(r);
+    return owner === undefined || owner < beforeLine;
+  };
+  const rows = new Set<number>();
+  for (const key of Object.keys(ink)) {
+    const r = Number(key);
+    if (!Number.isFinite(r) || r < start || r > end) continue;
+    if (!hasInk(ink[r] ?? [])) continue;
+    if (before(r)) rows.add(r);
+  }
+  for (const r of opts.noteRows) {
+    if (r >= start && r <= end && before(r)) rows.add(r);
+  }
+  return [...rows].sort((a, b) => a - b);
+};

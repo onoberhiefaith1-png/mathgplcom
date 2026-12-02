@@ -5,7 +5,10 @@ import {
   VENN_REGIONS,
   VENN_SHADE_COLOURS,
   VENN_SPOTS,
+  VENN_UNIVERSAL_KEY,
+  VENN_UNIVERSAL_PREFIX,
   normalizeVennShading,
+  parseVennUniversal,
   vennNames,
   vennRegionLabel,
   type VennRegion,
@@ -29,6 +32,17 @@ export function VennBuilder({ attrs, onChange, selected, board }: Props) {
   const names = vennNames(attrs);
   const shading = normalizeVennShading(attrs.shading);
   const universal = typeof attrs.universal === "string" ? attrs.universal : "";
+  // NB-29: the universal set is always there — a fixed "ξ =" label and one
+  // value placeholder, exactly like a region value. A blank value still shows
+  // ξ and its box; typing a number makes it a placeable Floating Number.
+  const parsedUniversal = parseVennUniversal(universal);
+  const universalPrefix = (universal ? parsedUniversal.prefix : "") || VENN_UNIVERSAL_PREFIX;
+  const universalValue = parsedUniversal.placeable ? parsedUniversal.value : "";
+  const writeUniversal = (prefix: string, value: string) => {
+    const p = prefix.trim() || VENN_UNIVERSAL_PREFIX;
+    const v = String(value ?? "").trim();
+    onChange({ universal: v ? `${p} ${v}` : p });
+  };
   const [shadeRegion, setShadeRegion] = useState<VennRegion>("both");
   const [shadeColour, setShadeColour] = useState<string>(VENN_SHADE_COLOURS[0]);
   const regions = VENN_REGIONS.map((region, index) => ({
@@ -46,15 +60,13 @@ export function VennBuilder({ attrs, onChange, selected, board }: Props) {
       <span className="relative block aspect-[2/1]">
         <VennDiagramSvg names={names} shading={shading} universalText={board ? universal : undefined} />
         {!board && (
-          <span className="absolute" style={{ right: "3%", top: "5%" }}>
-            <input
-              data-venn-universal
-              aria-label="Universal set"
-              className="w-24 rounded border border-current/25 bg-white/70 px-1 py-0.5 text-right text-sm"
-              value={universal}
-              placeholder="ξ = …"
-              onChange={(e) => onChange({ universal: e.target.value })}
-            />
+          <span className="absolute inline-flex items-center gap-1 rounded bg-white/70 px-1 text-sm" style={{ right: "3%", top: "5%" }}
+            data-venn-universal title="Universal set">
+            <span data-venn-universal-prefix>{universalPrefix}</span>
+            <span className="inline-flex min-w-[2.5rem] justify-center rounded border border-dashed border-slate-500 bg-white" data-venn-universal-box>
+              <SmartCell cellKey={VENN_UNIVERSAL_KEY} value={universalValue} align="center" ariaLabel="Universal set value" placeholder="□"
+                onChange={(value) => writeUniversal(universalPrefix, value)} />
+            </span>
           </span>
         )}
         {regions.map(({ label, x, y }, index) => (
@@ -66,6 +78,12 @@ export function VennBuilder({ attrs, onChange, selected, board }: Props) {
       </span>
       {selected && !board && (
         <span className="mt-2 grid gap-2 text-xs">
+          <label className="grid gap-1" data-venn-universal-label-field>
+            Universal set label
+            <input className={controlClass} value={universalPrefix} placeholder={VENN_UNIVERSAL_PREFIX}
+              data-venn-universal-label
+              onChange={(e) => writeUniversal(e.target.value, universalValue)} />
+          </label>
           <span className="grid grid-cols-2 gap-2">
             {names.map((name, index) => (
               <label key={index} className="grid gap-1">

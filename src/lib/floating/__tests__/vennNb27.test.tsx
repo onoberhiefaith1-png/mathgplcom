@@ -110,7 +110,10 @@ describe("NB-27 Venn rendering", () => {
         onChange={() => {}} selected />,
     );
     expect(html).toContain('data-venn-universal');
-    expect(html).toContain('value="ξ = 60"');
+    // NB-29: a fixed "ξ =" label (editable in settings) plus a value cell.
+    expect(html).toContain('value="ξ ="');
+    expect(html).toMatch(/data-venn-universal-prefix[^>]*>ξ =</);
+    expect(html).toContain(">60<");
     expect(html).toContain('data-venn-shade="both"');
     expect(html).toContain('data-venn-shade="neither"');
     expect(html).toContain("Reset shading");

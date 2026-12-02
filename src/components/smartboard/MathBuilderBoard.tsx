@@ -12,6 +12,7 @@ import {
   VENN_REGIONS,
   VENN_SPOTS,
   VENN_UNIVERSAL_KEY,
+  VENN_UNIVERSAL_PREFIX,
   normalizeVennShading,
   parseVennUniversal,
   vennNames,
@@ -461,7 +462,7 @@ function VennSkin({ group, entries, sensorCell, editable, onFocus, correctKeys }
         names={names}
         shading={shading}
         fontUnits={VENN_VIEWBOX_W / VENN_BOX_EM}
-        universalText={hasUniversalCell ? undefined : universal.label || undefined}
+        universalText={hasUniversalCell || !universal.value ? undefined : universal.label}
         className="absolute inset-0 h-full w-full"
       />
       {regionKeys.map((k) => (
@@ -469,10 +470,19 @@ function VennSkin({ group, entries, sensorCell, editable, onFocus, correctKeys }
           {placeholder(k)}
         </span>
       ))}
-      {hasUniversalCell && (
+      {hasUniversalCell ? (
         <span className="absolute inline-flex items-center gap-1" style={{ right: "3%", top: "5%" }} data-venn-universal-slot>
-          <span>{universal.prefix || "ξ ="}</span>
+          <span>{universal.prefix || VENN_UNIVERSAL_PREFIX}</span>
           {placeholder(VENN_UNIVERSAL_KEY)}
+        </span>
+      ) : !universal.value && (
+        // NB-29: no universal value to place — the ξ label and an empty
+        // placeholder still show, so the diagram always reads "ξ = □".
+        <span className="absolute inline-flex items-center gap-1" style={{ right: "3%", top: "5%" }}
+          data-venn-universal-slot data-venn-universal-blank>
+          <span>{universal.prefix || VENN_UNIVERSAL_PREFIX}</span>
+          <span aria-label="Universal set" className="inline-block rounded-sm"
+            style={{ minWidth: "1.7em", height: "1.6em", border: `${boardHairline(0.04)} solid currentColor`, background: "hsla(0, 0%, 100%, 0.7)" }} />
         </span>
       )}
     </div>
