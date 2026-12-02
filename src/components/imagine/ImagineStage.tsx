@@ -9,6 +9,7 @@ import { gameTableSurfaceHeightPx } from "@/lib/slate/gameTableScale";
 //   3. RewardOverlay — a pointer-events-none overlay with its own state, so a
 //      reward animation never re-renders or blocks the writing surfaces.
 import { clampContentMargin } from "@/lib/slate/layout";
+import { GameNote } from "@/components/imagine/GameNote";
 import { surfacePicture, surfaceSkin, surfaceSlice } from "@/lib/imagine/surfaceSkins";
 import {
   mobileLabelScale,
@@ -285,7 +286,7 @@ const SurfaceCard = memo(function SurfaceCard({
       </span> : null}
        <div className={`imagine-writing-region relative z-[1] flex items-center whitespace-pre-wrap break-words ${slot.gameTable ? "min-h-0 p-0" : "imagine-writing-region--text"}`}
          style={slot.gameTable ? { width: "100%", minWidth: 0, paddingRight: "max(24px, var(--imagine-paper-edge, 12px))" } : undefined}>
-          <div className="imagine-writing-content min-w-0 w-full break-words" style={{ ...savedTextStyle, ...(slot.gameTable ? { width: "100%", minWidth: 0, maxWidth: "100%", whiteSpace: "normal" } : {}), ...(breakpoint !== "desktop" && !slot.gameTable ? { fontWeight: 600 } : {}) }}>
+          <div className="imagine-writing-content min-w-0 w-full break-words flex flex-col items-stretch" style={{ ...savedTextStyle, ...(slot.gameTable ? { width: "100%", minWidth: 0, maxWidth: "100%", whiteSpace: "normal" } : {}), ...(breakpoint !== "desktop" && !slot.gameTable ? { fontWeight: 600 } : {}) }}>
         {slot.gameTable ? (
           <div
             data-game-table-mount={slot.gameTable.objId}
@@ -327,7 +328,7 @@ const SurfaceCard = memo(function SurfaceCard({
         {slot.structuredDiagrams?.length ? (
           <Suspense fallback={null}><LazySurfaceDiagrams diagrams={slot.structuredDiagrams} /></Suspense>
         ) : null}
-        {slot.structuredNote ? <div className="mt-2 opacity-70">{slot.structuredNote}</div> : null}
+        {slot.structuredNote ? <GameNote text={slot.structuredNote} /> : null}
         </div>
       </div>
     </div>

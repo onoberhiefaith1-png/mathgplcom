@@ -3,6 +3,7 @@ import { act } from "react";
 import { boardDom } from "./boardMountSupport";
 import { writeFloatingSize } from "@/lib/smartboard/floatingNumberSize";
 import { GAME_CHIP_METRICS } from "@/lib/smartboard/floatingNumberSize";
+import { PREVIEW_HOLD_MS } from "../FloatingNumberPanel";
 import type { Reservoir } from "@/lib/smartboard/presentation";
 
 const FRAGMENTS = ["−(5)", "((5)²", "x=\\frac{□}{□}", "±\\sqrt{□}", "(−1))"];
@@ -103,7 +104,7 @@ describe("floating number tray tiles", () => {
     try {
       await act(async () => {
         dispatchPointer(tile, "pointerdown", "touch");
-        vi.advanceTimersByTime(200);
+        vi.advanceTimersByTime(PREVIEW_HOLD_MS);
       });
       expect(preview()?.textContent).toBe("remainder");
       expect(insert).not.toHaveBeenCalled();
@@ -122,9 +123,40 @@ describe("floating number tray tiles", () => {
       await act(async () => {
         dispatchPointer(tile, "pointerdown", "touch");
         dispatchPointer(tile, "pointermove", "touch", 702, 160);
-        vi.advanceTimersByTime(200);
+        vi.advanceTimersByTime(PREVIEW_HOLD_MS);
       });
       expect(preview()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("inserts a grouped log token on a 200ms tap and only previews after a deliberate hold", async () => {
+    const { tile, insert } = await mountPreviewTile("log_{2}(x)^{3}");
+    // Tall power chips used to put the glyph inside the 40% hold zone.
+    tile.getBoundingClientRect = () => ({ top: 700, left: 100, width: 72, height: 90 } as DOMRect);
+    const click = () => tile.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        dispatchPointer(tile, "pointerdown", "touch");
+        vi.advanceTimersByTime(200);
+        dispatchPointer(tile, "pointerup", "touch");
+        click();
+      });
+      expect(preview()).toBeNull();
+      expect(insert).toHaveBeenCalledTimes(1);
+      insert.mockClear();
+      await act(async () => {
+        dispatchPointer(tile, "pointerdown", "touch");
+        vi.advanceTimersByTime(PREVIEW_HOLD_MS);
+      });
+      expect(preview()).not.toBeNull();
+      await act(async () => {
+        dispatchPointer(tile, "pointerup", "touch");
+        click();
+      });
+      expect(insert).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

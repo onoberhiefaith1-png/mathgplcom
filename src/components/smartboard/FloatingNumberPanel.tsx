@@ -2,7 +2,7 @@
 // of the viewport, just to the right of the permanent hash/eraser tool column,
 // so teachers always have clear writing space above it.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildFiveChipStrip, clampWindowOffset, windowRange, canWindowBack, canWindowForward, FLOATING_WINDOW_SIZE } from "@/lib/smartboard/floatingWindow";
 import { createPortal } from "react-dom";
 import { useIsTouchLayout } from "@/hooks/useBreakpoint";
@@ -50,7 +50,8 @@ const WINDOW_SIZE = FLOATING_WINDOW_SIZE;
 export const isPowerChip = (label: string): boolean =>
   /\^\{/.test(label) || /[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ]/.test(label);
 
-const PREVIEW_HOLD_MS = 200;
+export const PREVIEW_HOLD_MS = 450;
+const PREVIEW_HOLD_ZONE_PX = 18;
 const PREVIEW_MARGIN = 12;
 const PREVIEW_MOVE_LIMIT = 10;
 
@@ -155,7 +156,10 @@ export const FloatingGameTile = ({
         if (!previewEnabled || !event.isPrimary || event.pointerType !== "touch") return;
         const tile = event.currentTarget;
         const { top, height } = tile.getBoundingClientRect();
-        if (event.clientY < top || event.clientY > top + height * 0.4) return;
+        // Only the thin top edge starts a hold-preview, not the upper 40% of a
+        // tall grouped/power chip (log₂, powers) where the glyph itself sits.
+        const holdZone = Math.min(height * 0.4, PREVIEW_HOLD_ZONE_PX);
+        if (event.clientY < top || event.clientY > top + holdZone) return;
         press.current = {
           id: event.pointerId,
           x: event.clientX,
@@ -339,7 +343,7 @@ export const parseFractionChip = (label: string): FractionParts | null => {
  *  insert (dimensions + brackets only), never any cell value. */
 const matrixChipShell = (raw: string) => matrixShellFromLatex(raw);
 
-const ChipLabel = ({ label, color, placeholderColor, preview = false }: { label: string; color: string; placeholderColor?: string; preview?: boolean }) => {
+const ChipLabel = memo( ({ label, color, placeholderColor, preview = false }: { label: string; color: string; placeholderColor?: string; preview?: boolean }) => {
   const safe = assertDisplaySafe(label).cleaned;
   const matrixShell = matrixChipShell(label);
   const frac = parseFractionChip(label);
@@ -412,7 +416,7 @@ const ChipLabel = ({ label, color, placeholderColor, preview = false }: { label:
       </span>
     </span>
   );
-};
+});
 
 
 interface Props {
