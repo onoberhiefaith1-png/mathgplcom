@@ -284,3 +284,25 @@ it("lets a student set a pie slice from the interactive key, not a typed cell", 
     host.remove();
   }
 });
+
+it("plots an entered point without revealing the missing point or connecting across its gap", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onCellChange = vi.fn();
+  try {
+    await act(async () => root.render(<StructureStage structureId="builderplot" editable
+      structureAttrs={{ mathBuilder: "lineGraph", values: ["(1, 2)", "(5, 5)", "(9, 7)"], xRange: [0, 10], yRange: [0, 10] }}
+      cells={[["(1, 2)"], [""], ["(9, 7)"]]} lockedKeys={["0:0", "2:0"]} onCellChange={onCellChange}
+    />));
+    expect(host.querySelectorAll("[data-plot-point]")).toHaveLength(2);
+    expect(host.querySelectorAll("[data-plot-segment]")).toHaveLength(0);
+    const graph = host.querySelector("svg")!;
+    vi.spyOn(graph, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 440, height: 260 } as DOMRect);
+    await act(async () => graph.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 239, clientY: 119, detail: 1 })));
+    expect(onCellChange).toHaveBeenCalledExactlyOnceWith("1:0", "(5, 5)");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
