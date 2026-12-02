@@ -2,9 +2,13 @@ import { Gamepad2, X } from "lucide-react";
 import { Link } from "@/lib/router-compat";
 import { Button } from "@/components/ui/button";
 import { algebraCurriculumGames } from "@/lib/mathLab/curriculumGames";
+import { POLYNOMIAL_GAME_TITLE } from "@/lib/mathLab/polynomialDivisionGame";
 
-/** Algebra practice games inside Math Lab. The list is the curriculum. */
-export default function CurriculumGamesPanel({ onClose }: { onClose: () => void }) {
+/** Curriculum games and locally prepared activities inside Math Lab. */
+export default function CurriculumGamesPanel({ onClose, onOpenPolynomialDivision }: {
+  onClose: () => void;
+  onOpenPolynomialDivision: () => void;
+}) {
   const groups = algebraCurriculumGames();
   return (
     <section aria-label="Algebra games" className="absolute inset-y-0 right-0 z-30 flex w-[min(420px,100%)] flex-col gap-4 overflow-y-auto border-l bg-card p-4 text-card-foreground shadow-lg">
@@ -12,7 +16,12 @@ export default function CurriculumGamesPanel({ onClose }: { onClose: () => void 
         <h2 className="flex items-center gap-2 font-semibold"><Gamepad2 className="h-4 w-4" />Games</h2>
         <Button variant="ghost" size="icon-sm" aria-label="Close games" onClick={onClose}><X /></Button>
       </div>
-      <p className="text-sm text-muted-foreground">Algebra practice games, in the same order as the curriculum.</p>
+      <section aria-label="Polynomials" className="space-y-2">
+        <h3 className="text-sm font-semibold">Polynomials</h3>
+        <Button type="button" variant="outline" className="w-full justify-start" onClick={onOpenPolynomialDivision}>
+          {POLYNOMIAL_GAME_TITLE}
+        </Button>
+      </section>
       {groups.map((group) => (
         <section key={group.slug} aria-label={group.name} className="space-y-2">
           <h3 className="text-sm font-semibold">{group.name}</h3>
