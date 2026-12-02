@@ -62,6 +62,7 @@ import {
   type TableEntries,
   type TableValidation,
 } from "@/lib/smartboard/tableActivity";
+import { tableBoardAnchorRow } from "@/lib/smartboard/tableBoardAnchor";
 import { SmartboardRootContext } from "./SmartboardRoot";
 import AiEditWorkspace from "./AiEditWorkspace";
 import type { EditTarget, MirrorUiStatus } from "@/lib/smartboard/manualEdit/types";
@@ -3807,14 +3808,20 @@ const PresentationView = ({
   // values such as "3 9 6" or as an empty ordinary writing line.
   useEffect(() => {
     if (!activeTableGroup || placedTables[activeTableGroup.objId]) return;
-    const row = Math.floor(sensorRef.current?.line ?? 0);
+    // Sit just below any write-up / solution text in the working band, or
+    // at the top of the band when the table is the only content. Do not use
+    // the writing-sensor position — that left a large gap on the board.
+    const start = activeLayout ? bandStart(activeLayout) : 0;
+    const end = activeLayout ? bandEnd(activeLayout) : Number.POSITIVE_INFINITY;
+    const writeUpRows = [...notebookRowLines].filter((r) => r >= start && r <= end);
+    const row = tableBoardAnchorRow(start, writeUpRows);
     setPlacedTables((prev) => ({
       ...prev,
       [activeTableGroup.objId]: prev[activeTableGroup.objId] ?? { row },
     }));
     setExpandedTables((prev) => ({ ...prev, [activeTableGroup.objId]: true }));
     setActiveTableObjId(activeTableGroup.objId);
-  }, [activeTableGroup, placedTables]);
+  }, [activeTableGroup, placedTables, activeLayout, notebookRowLines]);
 
   /** Clear = drop every student-entered value. Retained cells, formulas,
    *  headings, structure, formatting and orientation are untouched. */

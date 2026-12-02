@@ -1017,23 +1017,15 @@
   outline-offset: 2px;
 }
 
-/* Number-base addition student board: value cells have no box until the
-   sensor lands on them or the student has placed a value. Hidden chrome
-   must stay clickable — a click/tap on the cell selects it and opens
-   that row or column's floating numbers. */
-[data-nba-board] [data-sb-cell] {
+/* Math Builder boards share Smart Table interaction: compact, always
+   clickable cells. Empty values stay visible so a tap is never missed. */
+[data-math-builder-board] [data-sb-cell] {
   pointer-events: auto;
   touch-action: manipulation;
 }
-[data-nba-board] [data-sb-cell][data-sb-filled="0"]:not([data-sb-sensor]) {
-  border-color: transparent !important;
-  box-shadow: none;
-  background-color: transparent !important;
-  outline: none;
-}
-[data-nba-board] [data-sb-cell][data-sb-sensor] {
-  border-bottom: 2px solid hsl(var(--primary));
-  background-color: hsl(var(--primary) / 0.08);
+[data-math-builder-board] [data-sb-cell][data-sb-sensor] {
+  border-color: hsl(40 85% 55%);
+  background-color: hsl(40 85% 55% / 0.16);
 }
 
 /* The held insertion sensor, drawn while focus sits on the ribbon. */

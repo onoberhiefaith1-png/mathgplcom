@@ -32,7 +32,8 @@ import {
   type TableEntries,
   type TableGroup,
 } from "@/lib/smartboard/tableActivity";
-import { cellKey, parseCellKey } from "@/lib/floating/tableGrid";
+import { cellKey, isMathBuilderActivity, parseCellKey } from "@/lib/floating/tableGrid";
+import { MathBuilderBoard } from "@/components/smartboard/MathBuilderBoard";
 import { cellNumber, formatNumber, tryEvaluate } from "@/components/lessonnotes/extensions/visuals/smarttable/evaluator";
 import { useAutoHide } from "@/hooks/useAutoHide";
 import { StructureStage, canRenderStructure } from "@/components/structures/StructureStage";
@@ -414,9 +415,22 @@ const TableActivityStage = ({
         </div>
       )}
 
-      {open && !(grid as any).object && structureId && canRenderStructure(structureId) && (
-        // Smart Structure: the teacher's own layout, preserved exactly.
-        // Only the editable cells accept input; the static layer is fixed.
+      {open && !(grid as any).object && isMathBuilderActivity(grid) && (
+        // Math Builders use the Smart Table click/place path: a compact
+        // structure skin around the same cells, not StructureStage.
+        <div className={fitToSurface ? "mt-1.5 w-full min-w-0 overflow-visible" : "mt-1.5 overflow-auto"} style={{ maxWidth: "100%" }}>
+          <MathBuilderBoard
+            group={group}
+            entries={entries}
+            sensorCell={sensorCell}
+            editable={!!editable}
+            ink={ink}
+            onFocus={focusCell}
+          />
+        </div>
+      )}
+
+      {open && !(grid as any).object && !isMathBuilderActivity(grid) && structureId && canRenderStructure(structureId) && (
         <div className={fitToSurface ? "mt-1.5 w-full min-w-0 overflow-visible" : "mt-1.5 overflow-auto"} style={{ maxWidth: "100%" }}>
           <StructureStage
             structureId={structureId}
@@ -429,11 +443,10 @@ const TableActivityStage = ({
             onCellFocus={focusCell}
             onCellChange={(k, v) => { onEntry(k, v); focusCell(k); }}
           />
-
         </div>
       )}
 
-      {open && !(grid as any).object && !(structureId && canRenderStructure(structureId)) && (
+      {open && !(grid as any).object && !isMathBuilderActivity(grid) && !(structureId && canRenderStructure(structureId)) && (
         <div data-table-frame className={fitToSurface ? "mt-1.5 w-full min-w-0 overflow-hidden" : "mt-1.5 overflow-auto"} style={{ maxWidth: "100%" }}>
           <div className={isMatrix ? "inline-flex items-stretch gap-2" : fitToSurface ? "block w-full min-w-0" : "inline-block max-w-full"}>
             {isMatrix && matrixBrackets?.left && (
