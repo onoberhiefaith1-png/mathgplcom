@@ -52,6 +52,8 @@ export const STRUCTURE_IDS: Record<string, string> = {
   builderprobability: "Two-stage probability tree",
   buildervertical: "Vertical arithmetic",
   builderdivision: "Division",
+  builderplot: "Graph",
+  builderseriesbars: "Series bar chart",
   builderfactortree: "Factor tree",
   buildermapping: "Mapping diagram",
   buildervenn: "Two-set Venn diagram",
@@ -272,6 +274,13 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
         : cells.flatMap((row, r) => row.flatMap((value, c) => value ? [] : [key(r, c)]));
       return { objId: obj.objId, label, cells, cols, rows: cells.length, headers: Array(cols).fill(""), staticCells, staticGlyphs: {} };
     }
+    case "builderseriesbars": {
+      const headers = Array.isArray(a.series) && a.series.length ? a.series.map(str) : ["Series 1", "Series 2"];
+      const rows = Array.isArray(a.categories) && a.categories.length ? a.categories.length : 3;
+      const cells = rect(Array.from({ length: rows }, (_, i) => a.values?.[i] ?? []), headers.length);
+      return { objId: obj.objId, label, cells, cols: headers.length, rows, headers, staticCells: [], staticGlyphs: {} };
+    }
+    case "builderplot":
     case "builderfactortree":
     case "buildermapping":
     case "builderbar":
@@ -280,7 +289,7 @@ export const structureGridFromObject = (obj: SolutionObject): StructureGrid | nu
     case "buildervenn": {
       const values = Array.isArray(a.values) ? a.values.map(str) : [];
       const count = id === "buildervenn" ? 4 : id === "builderprobability" ? 6 :
-        id === "buildermapping" ? a.domain?.length || 2 : id === "builderfactortree" ? a.parents?.length || 3 :
+        id === "buildermapping" ? a.domain?.length || 2 : id === "builderfactortree" ? a.parents?.length || 3 : id === "builderplot" ? values.length || 3 :
         Array.isArray(a.labels) && a.labels.length ? Math.min(12, a.labels.length) : 3;
       const data = Array.from({ length: count }, (_, i) => values[i] ?? "");
       const cells = id === "buildervenn" ? [data] : id === "builderprobability"
@@ -351,6 +360,9 @@ export const attrsWithGrid = (
       return { ...flatAttrs, rows: (flatAttrs.rows ?? []).map((row: Record<string, unknown>, r: number) => ({ ...row, values: cells[r] ?? [] })) };
     case "builderprobability":
       return { ...flatAttrs, values: cells.flat() };
+    case "builderseriesbars":
+      return { ...flatAttrs, values: cells };
+    case "builderplot":
     case "builderfactortree":
     case "buildermapping":
     case "builderbar":
