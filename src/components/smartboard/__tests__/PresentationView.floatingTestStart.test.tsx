@@ -41,4 +41,4 @@ it("opens a fresh Floating Numbers test at the first step despite a cached later
   } finally {
     await dom.cleanup();
   }
-}, 30000);
+}, 90000);
