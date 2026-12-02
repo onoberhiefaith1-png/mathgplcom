@@ -66,14 +66,15 @@ export const clearBoardScope = (scope: string): void => {
   if (typeof window === "undefined") return;
   try {
     const suffix = `:${scope}`;
+    const reservoirPrefixes = ["tableActivity", "floatLineIdx"].map((bucket) => `${boardKey(bucket, scope)}:`);
     const doomed: string[] = [];
     for (let i = 0; i < window.localStorage.length; i++) {
       const key = window.localStorage.key(i);
-      // Tables keep one working-state bucket per reservoir within this board.
-      const tablePrefix = `${boardKey("tableActivity", scope)}:`;
-      const tableReservoir = key?.startsWith(tablePrefix) ? key.slice(tablePrefix.length) : "";
-      if (key && key.startsWith("smartboard:") &&
-          (key.endsWith(suffix) || /^\d+$/.test(tableReservoir))) doomed.push(key);
+      if (!key?.startsWith("smartboard:")) continue;
+      // Table work and the selected Floating Numbers line are stored per reservoir.
+      if (key.endsWith(suffix) || reservoirPrefixes.some((prefix) =>
+        key.startsWith(prefix) && /^\d+$/.test(key.slice(prefix.length)),
+      )) doomed.push(key);
     }
     for (const key of doomed) window.localStorage.removeItem(key);
   } catch {
