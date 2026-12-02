@@ -11,6 +11,8 @@ import { SmartChart } from "../smartchart/SmartChart";
 import { PlaceValueChart } from "../arithmetic/PlaceValueChart";
 import { LongDivision } from "../arithmetic/LongDivision";
 import { PieBuilder, ProbabilityTreeBuilder } from "../mathBuilders/TreeAndPieBuilders";
+import { PlotBuilder } from "../mathBuilders/PlotBuilder";
+import { SeriesBarsBuilder } from "../mathBuilders/SeriesBarsBuilder";
 import { FactorTreeBuilder, MappingBuilder } from "../mathBuilders/RelationshipBuilders";
 import { DivisionWorkingBuilder } from "../mathBuilders/DivisionWorkingBuilder";
 import { VerticalWorkingBuilder } from "../mathBuilders/VerticalWorkingBuilder";
@@ -370,6 +372,8 @@ export function LivingDiagram({ variant, family, attrs, assetId, selected, onCha
       case "smarttable":       return <SmartTable attrs={attrs} onChange={onChange} selected={editSelected} onDelete={onDeleteDiagram} onAddGraph={onAddGraph} />;
       case "placeValueChart":  return <PlaceValueChart attrs={attrs} onChange={onChange} selected={editSelected} />;
       case "longDivision":     return <LongDivision attrs={attrs} onChange={onChange} selected={editSelected} />;
+      case "builderPlot": return <PlotBuilder attrs={attrs} onChange={onChange} selected={editSelected} />;
+      case "builderSeriesBars": return <SeriesBarsBuilder attrs={attrs} onChange={onChange} selected={editSelected} />;
       case "builderFactorTree": return <FactorTreeBuilder attrs={attrs} onChange={onChange} selected={editSelected} />;
       case "builderMapping": return <MappingBuilder attrs={attrs} onChange={onChange} selected={editSelected} />;
       case "builderDivision": return <DivisionWorkingBuilder attrs={attrs} onChange={onChange} selected={editSelected} />;
