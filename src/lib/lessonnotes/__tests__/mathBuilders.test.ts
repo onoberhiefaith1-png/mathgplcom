@@ -265,7 +265,10 @@ describe("Math Builders", () => {
 
   it("grades a best-fit line by its predictions and accepts reversed endpoint order", () => {
     const fit = gridFromObject(objectFromExample('[[tool:mathBuilder kind="bestFitLine" points="1,2;2,4;3,7;4,8" tolerance="0.5"]]'))!;
-    const group = { grid: fit, retained: [] } as TableGroup;
+    const group: TableGroup = {
+      grid: fit, objId: fit.objId, label: fit.label, orientation: "row", retained: [],
+      memberLineIdxs: [0, 1], subcellLineIdxs: {}, tableIndex: 1, branchPrefix: "T",
+    };
     expect(fit.structureAttrs?.observations).toHaveLength(4);
     expect(isCellCorrect(group, { "0:0": "(4, 8)", "1:0": "(1, 2)" }, "0:0")).toBe(true);
     expect(isCellCorrect(group, { "0:0": "(1, 2)" }, "0:0")).toBe(false);
